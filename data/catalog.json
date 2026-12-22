@@ -1,5 +1,21 @@
 [
  {
+  "id": "quest4",
+  "file": "data/quest4.json",
+  "color": "#5b2a86",
+  "unit": "тоглоом",
+  "days": 17,
+  "count": 83,
+  "maxStars": 200,
+  "title": "Ухааны цамхаг",
+  "after": null,
+  "play": "quest",
+  "icon": "🗼",
+  "sub": "4-р анги · 17 тоглоом · мат, судоку, логик",
+  "group": "🗼 Оньсого",
+  "order": 0.5
+ },
+ {
   "id": "wb1",
   "file": "data/wb1.json",
   "color": "#1d4fc2",
