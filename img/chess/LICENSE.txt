@@ -1,0 +1,2 @@
+Дүрс: Classic Staunton, Chess Mérida (Armando Hernández Marroquín) загвараар, өнгийг өөрчилсөн.
+Licence: The Unlicense (public domain). Source: npm chessmen 0.5.0

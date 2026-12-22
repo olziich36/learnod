@@ -96,16 +96,9 @@ function botMove(p) {
 }
 
 /* ================= Зураг, дуу ================= */
-const BASE = '<path class="f" d="M27 80c0-5 5-7 9-8h28c4 1 9 3 9 8z"/><rect class="f" x="20" y="79" width="60" height="12" rx="6"/>';
-const SHAPE = {
-  p: '<path class="f" d="M50 44c-7 9-7 20-16 29h32c-9-9-9-20-16-29z"/><rect class="f" x="35" y="45" width="30" height="8" rx="4"/><circle class="f" cx="50" cy="31" r="15"/><path class="s" d="M42 29q2-6 8-7"/>',
-  r: '<path class="f" d="M35 42h30l4 32H31z"/><path class="f" d="M27 16h12v8h6v-8h10v8h6v-8h12v20q0 7-7 7H34q-7 0-7-7z"/><path class="l" d="M36 43h28"/><path class="s" d="M33 22v12"/>',
-  n: '<path class="f" d="M34 75c-2-15 14-20 15-31-6 6-12 5-17 10-5 4-13 1-13-6 0-5 6-9 9-15 3-7 6-12 13-14l2-10 9 9c18 2 28 20 24 57z"/><path class="l" d="M59 24q12 12 10 36"/><circle class="e" cx="41" cy="32" r="3.4"/><circle class="e" cx="25" cy="47" r="1.9"/>',
-  b: '<path class="f" d="M40 58h20l5 16H35z"/><path class="f" d="M50 17c14 9 19 20 17 29-1 8-8 13-17 13s-16-5-17-13c-2-9 3-20 17-29z"/><circle class="f" cx="50" cy="13" r="6"/><rect class="f" x="34" y="56" width="32" height="8" rx="4"/><path class="l" d="M58 28L47 41"/>',
-  q: '<path class="f" d="M30 74l-14-41 16 13 3-23 12 20 3-25 3 25 12-20 3 23 16-13-14 41z"/><g class="f"><circle cx="15" cy="31" r="5.5"/><circle cx="34" cy="20" r="5.5"/><circle cx="50" cy="14" r="6"/><circle cx="66" cy="20" r="5.5"/><circle cx="85" cy="31" r="5.5"/></g><path class="l" d="M31 64q19-6 38 0"/>',
-  k: '<path class="f" d="M46 6h8v7h7v8h-7v10h-8V21h-7v-8h7z"/><path class="f" d="M33 74C20 62 14 50 20 40c6-9 20-9 30 2 10-11 24-11 30-2 6 10 0 22-13 34z"/><path class="l" d="M50 43v18M34 65q16-6 32 0"/><path class="s" d="M25 47q2-6 8-6"/>'
-};
-const piece = p => `<svg viewBox="0 0 100 100" class="cp ${R.col(p)}" aria-hidden="true">${BASE}${SHAPE[p.toLowerCase()]}</svg>`;
+const PIC = p => `img/chess/${R.col(p)}${p.toUpperCase()}.svg`;
+const piece = p => `<img class="cp" src="${PIC(p)}" alt="" draggable="false">`;
+const warm = [...'KQRBNPkqrbnp'].map(p => { const im = new Image(); im.src = PIC(p); return im; }); // хөлөг дээр анивчихгүйн тулд урьдчилж татна
 const PN = { p: 'хүү', r: 'тэрэг', n: 'морь', b: 'тэмээ', q: 'бэрс', k: 'ноён' };
 const LV = [['🌱', 'Дүрсүүдтэй танилцъя', '#22a565'], ['⭐', 'Дүрэм ба мад', '#2f74e0'], ['⚔️', 'Тактик ба гараа', '#8a4fe0'], ['👑', 'Мастерын зам', '#d9731a']];
 
@@ -197,7 +190,7 @@ function home(app, st) {
   app.innerHTML = `<div class="ch ch-home"><div class="ch-top"><a class="ch-ic" href="${esc(st.home)}" aria-label="Буцах">✕</a><h1>Шатар</h1>${muteBtn()}</div><main class="ch-map">
     <section class="ch-hero"><span class="kn">${piece('N')}</span><div><b class="tot">⭐ ${fmt(got)} <small>/ ${max}</small></b><div class="ch-bar"><i style="width:${got / max * 100}%"></i></div>${cur ? `<a class="ch-go" href="#/chess/${cur.n}" aria-label="${start ? 'Үргэлжлүүлэх' : 'Эхлэх'}: ${esc(cur.title)}">▶ ${start ? 'Үргэлжлүүлэх' : 'Эхлэх'}</a>` : '<b>🏆 Бүгдийг дуусгалаа!</b>'}</div></section>
     ${LV.map(([ic, name, c], v) => { const L = D.filter(d => d.lv === v + 1); return `<section class="ch-lv" style="--c:${c}"><h2><span>${ic}</span>${v + 1}. ${name}<small>${L.filter(d => dayOk(d, st) === d.items.length).length}/${L.length}</small></h2><div class="ch-path">${L.map(d => { const n = dayOk(d, st), ok = n === d.items.length; return `<a href="#/chess/${d.n}" data-n="${d.n}" class="ch-node${ok ? ' ok' : ''}${d === cur ? ' cur' : ''}" aria-label="${d.n}. ${esc(d.title)}, ${n}/${d.items.length}"><span class="ring" style="--p:${n / d.items.length * 100}"><span>${d.icon.length === 1 && /[a-z]/i.test(d.icon) ? piece(d.icon) : d.icon}</span>${ok ? '<em>✓</em>' : ''}</span><b>${esc(d.title)}</b><small>${fmt(dayGot(d, st))}/${d.items.length * d.items[0].pr.stars} ⭐</small></a>`; }).join('')}</div></section>`; }).join('')}
-    <details class="ch-par"><summary>Ээж, аавд</summary><p>${D.length} хичээл, ${D.reduce((s, d) => s + d.items.length, 0)} даалгавар, ${max} од. 🌱 шатны хичээлүүд үггүй жишээгээр эхэлдэг тул уншиж чадахгүй хүүхэд ч хийж чадна. Аль ч хичээлээс шууд эхэлж болно: дүрсээ мэддэг хүүхэд ⭐ шатнаас, тоглодог хүүхэд ⚔️ шатнаас эхлэхэд тохиромжтой.</p><p>Анх удаа зөв нүүвэл бүтэн од. Буруу нүүдэл бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ. 💡 нүүх дүрсийг заана (−25%), дахин дарвал нүүдлийг харуулна (−50%). 🌱 шатанд 💡 үнэгүй. Дахин тоглоход од нэмэгдэхгүй.</p></details></main></div>`;
+    <details class="ch-par"><summary>Ээж, аавд</summary><p>${D.length} хичээл, ${D.reduce((s, d) => s + d.items.length, 0)} даалгавар, ${max} од. 🌱 шатны хичээлүүд үггүй жишээгээр эхэлдэг тул уншиж чадахгүй хүүхэд ч хийж чадна. Аль ч хичээлээс шууд эхэлж болно: дүрсээ мэддэг хүүхэд ⭐ шатнаас, тоглодог хүүхэд ⚔️ шатнаас эхлэхэд тохиромжтой.</p><p>Анх удаа зөв нүүвэл бүтэн од. Буруу нүүдэл бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ. 💡 нүүх дүрсийг заана (−25%), дахин дарвал нүүдлийг харуулна (−50%). 🌱 шатанд 💡 үнэгүй. Дахин тоглоход од нэмэгдэхгүй.</p><p><small>Дүрс: Classic Staunton, Chess Mérida (Armando Hernández Marroquín) загвараар, өнгийг өөрчилсөн.</small></p></details></main></div>`;
   bindMute();
   const f = seenIntro && app.querySelector(`.ch-node[data-n="${seenIntro}"]`); if (f) f.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
 }
