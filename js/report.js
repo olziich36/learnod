@@ -76,8 +76,11 @@ const stuckHtml = s => s.n ? `<section class="wk-gz"><h2>🆘 «Гацлаа» �
 // Өдрийн шалгалт: оноо, хүүхдийн бичсэн бодолт
 function testsHtml(R, w) {
   const L = R.tests.filter(r => weekOf(r.ok) === w); if (!L.length) return '';
-  return `<section class="wk-dt"><h2>🎯 Өдрийн шалгалт</h2><p><b>${L.length}</b> шалгалт өгсөн, дунджаар <b>${Math.round(sum(L, r => r.sc) / L.length)}</b> / 100 оноо. Өдрийг нь дарж бичсэн бодолтыг нь хараарай.</p>
-    ${L.map(r => `<details><summary><b>${WD[ubDay(r.ok) + 3 - w * 7]}, ${dm(ubDay(r.ok))}</b><span>${r.tg ? r.tg + '-р анги, ' : ''}${r.sc} / 100 оноо</span><span>${r.tp.filter(p => p === 10).length} / 10 бүрэн зөв</span></summary>${R.testHtml(r)}</details>`).join('')}</section>`;
+  const A = L.filter(r => !r.ta), B = L.filter(r => r.ta), avg = X => X.length ? Math.round(sum(X, r => r.sc) / X.length) : null, a = avg(A), b = avg(B);
+  return `<section class="wk-dt"><h2>🎯 Өдрийн шалгалт</h2><p>${[a != null ? `📘 Заавартай: <b>${A.length}</b> шалгалт, дунджаар <b>${a}</b> / 100` : '', b != null ? `✍️ Зааваргүй: <b>${B.length}</b> шалгалт, дунджаар <b>${b}</b> / 100` : ''].filter(Boolean).join('<br>')}</p>
+    ${a != null && b != null ? `<p class="tip">💡 ${a - b >= 20 ? 'Заавраар сайн бодож байгаа ч өөрөө бодоход хэцүү байна. Алдсан бодлогыг нь хамт дахин бодоорой.' : b >= 70 ? 'Зааваргүй ч сайн бодож байна: аргыг нь ойлгосон.' : 'Хоёуланд нь хэцүү байна. Заавартай бодлогынх нь тайлбарыг хамт уншаарай.'}</p>` : ''}
+    <p class="hint">Өдрийг нь дарж бичсэнийг нь хараарай.</p>
+    ${L.map(r => `<details><summary><b>${WD[ubDay(r.ok) + 3 - w * 7]}, ${dm(ubDay(r.ok))}</b><span>${r.ta ? '✍️ Зааваргүй' : '📘 Заавартай'}</span><span>${r.tg ? r.tg + '-р анги, ' : ''}${r.sc} / 100 оноо</span></summary>${R.testHtml(r)}</details>`).join('')}</section>`;
 }
 
 function mistakes(a, hasP) {

@@ -436,7 +436,7 @@ function cleanP(d) {
   const o = {};
   for (const k in d || {}) {
     const v = d[k];
-    if (['a', 'at', 'xv', 'th', 'gk', 'tq', 'tx', 'tp', 'tt'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
+    if (['a', 'at', 'xv', 'th', 'gk', 'tq', 'tx', 'tp', 'tt', 'ta'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
     else if (k === 'pk') { if (v && typeof v === 'object') o.pk = Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number')); }
     else if (typeof v === 'number') o[k] = v;
   }
@@ -647,7 +647,7 @@ const loadTest = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css
 const DayTest = {
   BOOKS: ['wb1', 'wb2', 'wb3', 'phys7', 'olymp7'],
   id: () => new Date(ubDay(now()) * 864e5).toISOString().slice(0, 10).replace(/-/g, ''),
-  row: () => Prog.get(TEST, DayTest.id()),
+  row: (part = '') => Prog.get(TEST, DayTest.id() + part), // '-2': зааваргүй шалгалт
   // Анги: админ бүртгэлд нь сонгосон бол тэр (books дотор "g5" гэж хадгална), эс бөгөөс оноосон дэвтрээс нь таамаглана
   GRADES: [4, 5, 6, 7],
   set: kid => +((kid?.books || []).find(x => /^g\d$/.test(x)) || '').slice(1) || 0,
@@ -660,12 +660,12 @@ const DayTest = {
   books() { return { 4: ['wb1', 'wb2'], 5: ['wb2', 'wb3'], 6: ['wb3', 'olymp7'], 7: ['olymp7', 'phys7'] }[this.grade()] || []; },
   // Эхэлсэн, дуусгаагүй шалгалтын асуултын «Гацлаа» заавар хариуг нь хэлэх тул түр хаана. tb: (дэвтрийн дугаар)(өдөр 2 орон)(бодлого 3 орон)
   hides(id, key) {
-    const r = Prog.kid && this.row(), n = this.BOOKS.indexOf(id) + 1, [d, k] = key.split('-').map(Number);
-    return !!(r?.tb && !r.ok && n && r.tb.includes(n * 1e5 + d * 1e3 + k));
+    const n = this.BOOKS.indexOf(id) + 1, [d, k] = key.split('-').map(Number);
+    return !!(Prog.kid && n && [this.row(), this.row('-2')].some(r => r?.tb && !r.ok && r.tb.includes(n * 1e5 + d * 1e3 + k)));
   },
   btn() {
-    if (!this.books().length) return ''; const r = this.row();
-    return homeBar(r?.ok ? '' : 'org', '#/test', '🎯', `<b>Шалгалт</b><small>${r?.ok ? `${r.sc} / 100 оноо, +${fmtT(r.e)} ⭐` : `${this.grade()}-р анги, 10 бодлого`}</small>`, r?.ok ? 'Харах' : r?.tq ? 'Цааш' : 'Эхлэх');
+    if (!this.books().length) return ''; const a = this.row(), b = this.row('-2'), r = a?.ok ? b : a, g = `${this.grade()}-р анги, `;
+    return homeBar(b?.ok ? '' : 'org', '#/test', '🎯', `<b>Шалгалт</b><small>${b?.ok ? `📘 ${a.sc} · ✍️ ${b.sc} оноо` : g + (a?.ok ? '✍️ зааваргүй' : '📘 заавартай')}</small>`, b?.ok ? 'Харах' : r?.tq ? 'Цааш' : 'Эхлэх');
   }
 };
 async function viewTest() {
@@ -825,7 +825,7 @@ function rulesList() {
     <li><b>Яарахгүй, сайн бод.</b> Буруу дарах бүрд 1 од хасагдана. Сэжүүр авбал од 25%, бодолт харвал тал хувиар багасна.</li>
     <li><b>Гацвал 🆘 «Гацлаа» дар.</b> Төстэй бодлогыг алхам алхмаар зааж өгнө, од хасагдахгүй.</li>
     <li><b>Алдаагаа зас.</b> 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг нэг удаа буцааж авна.${max ? ' Энэ нь өдрийн тоонд орохгүй.' : ''}</li>
-    ${DayTest.books().length ? '<li><b>🎯 Өдрийн шалгалт өг.</b> Ангийнхаа 10 бодлогыг алхам алхмаар бодоод 10 хүртэл од нэмнэ. Өдөрт нэг удаа, шинэ бодлогын тоонд орохгүй.</li>' : ''}
+    ${DayTest.books().length ? '<li><b>🎯 Өдрийн шалгалт өг.</b> Өдөрт хоёр: эхлээд 📘 заавартай, дараа нь төстэй бодлогыг ✍️ зааваргүй бодно. Зааваргүй нь, хүнд бодлого нь илүү их одтой. Шинэ бодлогын тоонд орохгүй.</li>' : ''}
     <li><b>Ажлаа хийчихээд тогло.</b> Өнөөдөр ${FunDay.need()} бодлого бодоход 🎡 Зугааны булан шөнийн 12 цаг хүртэл нээгдэнэ. Тэнд од өгөхгүй.</li>
     ${max ? '<li><b>Шинэ өдөр шөнийн 12 цагт эхэлнэ.</b> Эхэлсэн бодлогоо хэзээ ч дуусгаж болно.</li>' : ''}</ol>`;
 }
@@ -1222,7 +1222,7 @@ const maxOf = P => Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/
 async function weekReport(el, name, rows, books) {
   const P = progOf(rows), L = Data.catalog.filter(b => P[b.id]), own = Object.fromEntries((books || []).map(b => [b.id, b]));
   const got = {}; await Promise.all(L.map(async b => { got[b.id] = own[b.id] || await Data.book(b.id); }));
-  const tests = Object.entries(P[TEST] || {}).filter(([k, r]) => /^\d{8}$/.test(k) && r.ok && r.tq).sort(); if (tests.length) { await loadTest(); await window.DTest.load(window.DTest.booksOf(tests.map(x => x[1]))); }
+  const tests = Object.entries(P[TEST] || {}).filter(([k, r]) => /^\d{8}(-2)?$/.test(k) && r.ok && r.tq).sort(); if (tests.length) { await loadTest(); await window.DTest.load(window.DTest.booksOf(tests.map(x => x[1]))); }
   window.Report.show(el, name, itemsOf(L, P, id => got[id]).filter(x => x.p), maxOf(P), { tests: tests.map(x => x[1]), testHtml: r => window.DTest.review(r), began, startOf, slipped, needFix, earned, fmtT, now, fmtTime, problem: famProblem, fill: el => Pics.fill(el) });
 }
 // Төстэй жишээ бодолттойгоо. Жишээ нь одтой бодлого биш тул хариуг нь харах нь од, хязгаарт нөлөөлөхгүй.
