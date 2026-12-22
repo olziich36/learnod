@@ -293,7 +293,7 @@ const Help = {
     } catch (e) { /* заавар ачаалагдаагүй бол товч гарахгүй, бодлого хэвээр ажиллана */ }
   },
   of(id, key, it) {
-    const h = this.books[id]?.[key]; if (h) return { q: h[0], steps: h[1], ans: h[2], pic: h[3] || '' };
+    const h = it.help || this.books[id]?.[key]; if (h) return { q: h[0], steps: h[1], ans: h[2], pic: h[3] || '' };
     const ex = it.ex; if (!ex || !ex.q || !ex.sol) return null;
     const steps = /<p[ >]/.test(ex.sol) ? ex.sol.split(/(?=<p[ >])/).filter(s => strip(s)) : [ex.sol];
     return { q: ex.q, steps, ans: '', pic: ex.pic || '' };
@@ -1499,7 +1499,11 @@ const Bank = {
         try {
           if (newPic !== undefined) { delete npr.pic; delete npr.img; delete npr.pid; if (newPic) { npr.pid = 'u-' + uid(); await API.adminSavePics(Admin.token, { [npr.pid]: newPic }); Pics.cache[npr.pid] = newPic; } }
         } catch (err) { $('#pe2').textContent = errText(err); return; }
-        const items = [...d.items]; if (edit === 'new') items.push({ id: 'i' + Date.now().toString(36), ed: 1, pr: npr }); else items[+edit] = { ...items[+edit], id: ikey(d, items[+edit], +edit), ed: 1, pr: npr };
+        const items = [...d.items]; if (edit === 'new') items.push({ id: 'i' + Date.now().toString(36), ed: 1, pr: npr }); else {
+          const was = items[+edit], now = { ...was, id: ikey(d, was, +edit), ed: 1, pr: npr };
+          if (was.pr?.q !== npr.q) delete now.help; // асуулт өөрчлөгдвөл хуучин заавар тохирохгүй
+          items[+edit] = now;
+        }
         const nb = { ...b, days: b.days.map((x, i) => i === di ? { ...x, items } : x) };
         try { await this.save(nb); toast('Хадгаллаа.'); location.hash = `#/parent/bank/${b.id}/${di}`; } catch (err) { $('#pe2').textContent = errText(err); }
       };
