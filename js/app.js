@@ -546,13 +546,13 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
   });
   if (!parts.length && Prog.synced) rankParty();
 }
 
 /* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
-const chessBtn = () => { const b = Data.meta('chess'); return b ? homeBar('org', '#/chess', '<img src="img/chess/wN.svg?2" alt="">', `<b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small>`, 'Тоглох ▶') : ''; };
+const chessBtn = () => { const b = Data.meta('chess'); return b ? homeBar('org', '#/chess', '<img src="img/chess/wN.svg?2" width="44" height="44" alt="">', `<b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small>`, 'Тоглох ▶') : ''; };
 const loadOnce = {};
 const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Хэсгийг ачаалж чадсангүй')); }; document.head.append(el); });
 async function viewChess(parts) {
@@ -813,7 +813,7 @@ async function loadBoard(el, token, meId) {
 function bookCard(b, books) {
   const st = Prog.bookStars(b.id), solved = Prog.bookSolved(b.id);
   const o = bookOpen(b, books.map(x => x.id), id => Prog.bookStars(id));
-  const inner = `<div class="bh" style="--c:${esc(b.color)}"><span class="bico">${b.play === 'chess' ? '<img src="img/chess/wN.svg?2" alt="">' : esc(b.icon || '📘')}</span><div><b>${esc(b.title)}</b><span>${esc(b.sub || '')}</span></div></div><div class="bb">
+  const inner = `<div class="bh" style="--c:${esc(b.color)}"><span class="bico">${b.play === 'chess' ? '<img src="img/chess/wN.svg?2" width="46" height="46" alt="">' : esc(b.icon || '📘')}</span><div><b>${esc(b.title)}</b><span>${esc(b.sub || '')}</span></div></div><div class="bb">
     <div class="row"><span>${STAR.replace('<svg', '<svg style="width:18px;display:inline;vertical-align:-3px"')} ${fmtT(st)} / ${b.maxStars}</span><span>${solved} / ${b.count} бодлого</span></div>
     <div class="mini"><i style="width:${b.maxStars ? st / b.maxStars * 100 : 0}%"></i></div>
     ${o.open ? `<span class="btn pri sm" style="align-self:flex-start;margin-top:4px">${solved ? 'Үргэлжлүүлэх ›' : 'Эхлэх ›'}</span>` : `<span class="lock">🔒 «${esc(o.prev.title)}»-аас ${o.need} од цуглуулбал нээгдэнэ (одоо ${fmtT(o.have)}).</span>`}
