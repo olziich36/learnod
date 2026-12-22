@@ -100,6 +100,7 @@
  {
   "id": "phys7",
   "file": "data/phys7.json",
+  "help": 1,
   "color": "#0b6e64",
   "unit": "сэдэв",
   "days": 12,
@@ -115,6 +116,7 @@
  {
   "id": "olymp7",
   "file": "data/olymp7.json",
+  "help": 1,
   "color": "#6a3fb5",
   "unit": "өдөр",
   "days": 16,
@@ -146,6 +148,7 @@
  {
   "id": "iq34",
   "file": "data/iq34.json",
+  "help": 1,
   "color": "#c2410c",
   "unit": "сэдэв",
   "days": 5,
@@ -161,6 +164,7 @@
  {
   "id": "iq56",
   "file": "data/iq56.json",
+  "help": 1,
   "color": "#0f766e",
   "unit": "сэдэв",
   "days": 5,
@@ -176,6 +180,7 @@
  {
   "id": "iq78",
   "file": "data/iq78.json",
+  "help": 1,
   "color": "#4338ca",
   "unit": "сэдэв",
   "days": 5,
