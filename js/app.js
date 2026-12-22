@@ -268,7 +268,7 @@ const rules = (id, whole) => ({ limitNote: () => { const n = Data.baseLimit(); r
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
   kid: null, token: null, data: {}, q: {}, timer: null, state: 'ok', synced: false,
-  init(kid, token) { this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
+  init(kid, token) { Spent.acc = 0; this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
     const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0; if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
@@ -328,6 +328,26 @@ const Prog = {
 };
 window.addEventListener('online', () => Prog.flush());
 setInterval(() => Prog.alive(), 6e4);
+// Зарцуулсан цаг: хуудас ил, сүүлийн 5 минутад дэлгэц, гар хөдөлсөн үед л тоолно (цаасан дээр бодох хугацаа багтана).
+// Явцын хамт "ztime" дэвтэрт өдөр, төхөөрөмж тус бүр нэг мөрөөр хадгална: {t: мс}. Од, бодлогын тоонд орохгүй.
+const Spent = {
+  BOOK: 'ztime', IDLE: 5 * 6e4, last: Date.now(), tick: Date.now(), acc: 0,
+  id() { let v = LS.get('mt_tid', ''); if (!v) LS.set('mt_tid', v = Math.random().toString(36).slice(2, 8)); return v; },
+  step() {
+    const t = Date.now(), d = t - this.tick; this.tick = t;
+    if (!document.hidden && Prog.token && Prog.kid && !location.hash.startsWith('#/parent') && d > 0 && t - this.last < this.IDLE) this.acc += Math.min(d, 3e4);
+    if (this.acc >= 6e4) this.save();
+  },
+  save() {
+    if (this.acc < 5000 || !Prog.token || !Prog.kid) return;
+    const k = new Date(ubDay(now()) * 864e5).toISOString().slice(0, 10).replace(/-/g, '') + '-' + this.id();
+    const had = Math.max(Prog.get(this.BOOK, k)?.t || 0, LS.get('mt_p_' + Prog.kid.id, {})[this.BOOK]?.[k]?.t || 0);
+    Prog.set(this.BOOK, k, { t: had + Math.round(this.acc) }); this.acc = 0;
+  }
+};
+['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach(e => window.addEventListener(e, () => { Spent.last = Date.now(); }, { passive: true, capture: true }));
+setInterval(() => Spent.step(), 15e3);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Spent.step(); Spent.save(); } else { Spent.tick = Spent.last = Date.now(); } });
 const earned = d => (d && d.ok ? (d.e || 0) : 0);
 // Од: нэг дор зөв = бүтэн; буруу бүрд −1 (хамгийн багадаа 1); бодолт харсан бол хагас.
 const calcE = (stars, p) => { const base = Math.max(1, stars - (p.w || 0)); return p.v ? base / 2 : p.h ? base * 0.75 : base; };
@@ -641,7 +661,7 @@ function pinChange() {
 // "with": өөр дэвтэртэй хамт нээгддэг хэсэг, тусад нь оноохгүй
 const hasBook = (k, b) => [b.id, b.with].some(x => x && (k.books || []).includes(x));
 function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || hasBook(k, b)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
-async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
+async function logout() { Spent.save(); await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);

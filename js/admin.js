@@ -1,7 +1,7 @@
 /* Админы панел: Самбар, бүртгэлийн нэмэлт удирдлага, нөөц ба үйлдлийн түүх. Эрхийг сервер дээр (_need_admin) шалгана. */
 'use strict';
 (() => {
-const { API, Admin, Data, esc, toast, route, fmtS, fmtN, fmtTime, avatar, loadBoard, errText, CLOUD, now } = window.MT;
+const { API, Admin, Data, esc, toast, route, fmtS, fmtN, fmtTime, avatar, loadBoard, errText, CLOUD, now, ubDay } = window.MT;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const when = t => t ? fmtTime(t) : '—';
 const FIELDS = { name: 'нэр', books: 'дэвтэр', rewards: 'шагнал', role: 'төрөл', day_limit: 'өдрийн хязгаар', in_race: 'уралдаан' };
@@ -37,6 +37,22 @@ function presence(k) {
   if (!+k.devices) return { c: 'out', t: 'Нэвтрээгүй' + (ms < Infinity ? `, сүүлд ${ago(ms)}` : ''), o: 2, ms };
   return ms < ONLINE ? { c: 'on', t: 'Одоо сайтад байна', o: 0, ms } : { c: 'in', t: 'Нэвтэрсэн' + (ms < Infinity ? `, сүүлд ${ago(ms)}` : ''), o: 1, ms };
 }
+// Зарцуулсан цаг. Хэмжсэн цаг (ztime) байхгүй өдрийг хариулсан цагуудаас ойролцоогоор тооцно: 5 минутаас богино завсрыг нийлүүлнэ.
+const EXACT = ubDay(Date.UTC(2026, 11, 23)), GAP = 5 * 6e4;
+function spent(rows, today) {
+  const real = {}, T = [];
+  for (const r of rows || []) {
+    const d = r.data || {};
+    if (r.book === 'ztime') { const m = /^(\d{4})(\d\d)(\d\d)-/.exec(r.item); if (m) { const k = Math.floor(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5); real[k] = (real[k] || 0) + (+d.t || 0); } continue; }
+    for (const k of ['s', 'f', 'ok', 'h', 'v', 'r', 'rt', 'u']) if (typeof d[k] === 'number') T.push(d[k]);
+    for (const k of ['at', 'xv', 'th']) if (Array.isArray(d[k])) T.push(...d[k].filter(x => typeof x === 'number'));
+  }
+  const est = {}; T.sort((a, b) => a - b);
+  T.forEach((t, i) => { const g = i ? t - T[i - 1] : Infinity, k = ubDay(t); est[k] = (est[k] || 0) + (g <= GAP && ubDay(T[i - 1]) === k ? g : 6e4); });
+  const days = Array.from({ length: 7 }, (_, i) => { const k = today - 6 + i; return Math.min(864e5, Math.max(real[k] || 0, est[k] || 0)); });
+  return { today: days[6], week: days.reduce((a, b) => a + b, 0), days };
+}
+const dur = ms => { const n = Math.round(ms / 6e4); return !n ? '—' : n < 60 ? `${n} мин` : `${Math.floor(n / 60)} ц${n % 60 ? ` ${n % 60} мин` : ''}`; };
 const names = L => L.map(k => `<b>${esc(k.name)}</b>`).join(', ');
 
 const UI = {
@@ -55,6 +71,18 @@ const UI = {
     const set = async () => { try { await API.adminSetSetting(Admin.token, 'familyOnly', !hide); Data.settings.familyOnly = !hide; toast(hide ? 'Нэр нуухыг унтраалаа.' : 'Нэр нуухыг асаалаа.'); this.live(el, kids, isParent); } catch (err) { $('#ahe').textContent = errText(err); } };
     if (!hide && !out.length) $('#ahide').onclick = set; else twice($('#ahide'), hide ? 'Нэрс ил болно. Дахин дар' : `${out.length} хүн ороогүй байна. Дахин дар`, set);
   },
+  async time(el, kids) {
+    const all = await Promise.all(kids.map(k => API.adminProgress(Admin.token, k.id))), today = ubDay(Date.now() + off);
+    if (!el.isConnected) return;
+    const L = kids.map((k, i) => ({ k, i, s: spent(all[i], today) })).sort((a, b) => b.s.today - a.s.today || b.s.week - a.s.week), none = L.filter(x => !x.s.week);
+    const about = d => d < EXACT ? '≈ ' : '', label = d => { const x = new Date(d * 864e5); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
+    const top = Math.max(1, ...L.flatMap(x => x.s.days));
+    el.innerHTML = `<section class="panel"><h2>⏱️ Зарцуулсан цаг</h2>${L.filter(x => x.s.week).map(({ k, i, s }) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>7 хоногт ${about(today - 6)}${dur(s.week)}</small></div>
+        <div class="tdays" role="img" aria-label="Өдөр бүр: ${s.days.map((d, n) => `${label(today - 6 + n)} ${dur(d)}`).join(', ')}">${s.days.map((d, n) => `<i style="height:${d ? Math.max(3, d / top * 34) : 1}px" title="${label(today - 6 + n)}: ${dur(d)}"></i>`).join('')}</div>
+        <div class="ttoday"><b>${s.today ? about(today) : ''}${dur(s.today)}</b><small>өнөөдөр</small></div></div>`).join('') || '<p>Сүүлийн 7 хоногт идэвх алга.</p>'}
+        ${none.length ? `<p class="hint">7 хоногт цаг зарцуулаагүй: ${names(none.map(x => x.k))}.</p>` : ''}
+        <p class="hint">Хуудас нээлттэй, сүүлийн 5 минутад дэлгэцэд хүрсэн үеийг тоолно.${today - 6 < EXACT ? ' «≈» нь ойролцоо: 12/23-наас өмнөх өдрүүдийг хариулсан цагаас нь тооцсон, бодит цаг арай их байж болно.' : ''}</p></section>`;
+  },
   async home(m, kids) {
     m.innerHTML = '<p class="loading">Ачаалж байна…</p>';
     const [log, bk, fam] = CLOUD ? await Promise.all([API.adminLog(Admin.token), API.backups(Admin.token), API.adminFamily(Admin.token).catch(() => []), clock()]) : [[], [], []];
@@ -67,7 +95,7 @@ const UI = {
     ];
     m.innerHTML = `<div class="tiles"><div class="tile"><b>${sum('today')}</b><span>өнөөдөр бодсон бодлого</span></div><div class="tile"><b>${on.filter(k => +k.today).length} / ${on.length}</b><span>өнөөдөр бодсон хүн</span></div><div class="tile"><b>${fmtS(sum('stars'))} ★</b><span>нийт од</span></div>${CLOUD ? `<div class="tile"><b style="font-size:18px">${last ? fmtTime(last.at) : '—'}</b><span>сүүлийн нөөц</span></div>` : ''}</div>
       ${warn.length ? `<section class="panel"><h2>Анхаарах зүйл</h2>${warn.map(([t, h, b]) => `<div class="krow"><div class="nm awarn">${t}</div><a class="btn sm" href="${h}">${b}</a></div>`).join('')}</section>` : ''}
-      ${CLOUD ? '<div id="alive"></div>' : `<section class="panel"><h2>Хэн юу хийж байна</h2>${kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}<small>өнөөдөр ${+k.today || 0} · нийт ${+k.solved || 0} бодлого · ${fmtS(+k.stars || 0)} ★</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
+      ${CLOUD ? '<div id="alive"></div><div id="atime"><section class="panel"><h2>⏱️ Зарцуулсан цаг</h2><p class="hint">Ачаалж байна…</p></section></div>' : `<section class="panel"><h2>Хэн юу хийж байна</h2>${kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}<small>өнөөдөр ${+k.today || 0} · нийт ${+k.solved || 0} бодлого · ${fmtS(+k.stars || 0)} ★</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
       <p class="abtns"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>`}
       <section class="panel lb" id="alb"><h2>🏆 Уралдаан</h2></section>
       ${CLOUD ? `<section class="panel"><h2>Сүүлийн үйлдлүүд</h2>${logHtml(log.slice(0, 6))}<p class="abtns"><a class="btn sm" href="#/parent/safe">Бүгдийг харах</a></p></section>` : ''}`;
@@ -75,6 +103,8 @@ const UI = {
     const box = $('#alive'); if (!box) return;
     const isParent = k => (k.role || 'kid') !== 'kid' || fam.some(f => f.parent === k.id);
     this.live(box, kids, isParent);
+    const tm = $('#atime'), time = L => this.time(tm, L).catch(err => { if (tm.isConnected && !$('.ttoday', tm)) $('.hint', tm).textContent = errText(err); });
+    time(kids); let round = 0;
     clearInterval(this.timer);
     this.timer = setInterval(async () => {
       if (!box.isConnected) return clearInterval(this.timer);
@@ -83,6 +113,7 @@ const UI = {
         const [L, st] = await Promise.all([API.adminKids(Admin.token), API.settings()]);
         if (!box.isConnected || $('#ahide', box)?.textContent.includes('Дахин дар')) return; // баталгаажуулж байх үед товчийг солихгүй
         Data.settings.familyOnly = st?.familyOnly; this.live(box, L, isParent);
+        if (++round % 6 === 0) time(L); // 3 минут тутам
       } catch (e) { if (e.code === 'NOT_ADMIN') { clearInterval(this.timer); route(); } }
     }, 3e4);
   },
