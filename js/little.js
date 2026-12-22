@@ -2,7 +2,7 @@
    Уншиж чадахгүй хүүхдэд зориулсан: тоглоом бүр хөдөлгөөнт жишээгээр эхэлнэ,
    нэг дэлгэцэд нэг даалгавар. Од нь бусад хүүхдийнхтэй адил: анх удаа зөв бол бүтэн, буруу дарах бүрд −1, доод тал нь 1.
    Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй.
-   window.Little.view(app, parts, store) — store: { get(key), set(key, data), name, home, rank?, race?(el), logout? } */
+   window.Little.view(app, parts, store) — store: { get(key), set(key, data), name, home, total?() нийт од, rank?() цолны картын HTML, party?(дараа нь) шинэ цолны баяр, race?(el), logout? } */
 (() => {
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -134,9 +134,10 @@ function map(app, st) {
   const cur = mine.find(d => !dayDone(d, st)), got = days.reduce((s, d) => s + starsOf(d.items, st), 0), doneIn = L => L.filter(d => dayDone(d, st)).length;
   const lastD = last && worldOf(days[last - 1]) === W ? days[last - 1] : null, openLv = (lastD || cur || mine[0]).lv || 1;
   const tile = d => { const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${d.n}" data-n="${d.n}" class="lt-day${ok ? ' ok' : ''}${d === cur ? ' cur' : ''}" aria-label="${esc(d.title)}, ${n}/${d.items.length}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; };
-  app.innerHTML = `<div class="lt lt-home"${tint(cur || mine[0])}><div class="lt-top">${st.home ? `<a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a>` : '<button class="lt-ic" id="lto" aria-label="Гарах, том хүнд">🚪</button>'}<h1><span class="lt-tot">⭐ ${got}${st.rank ? ' ' + st.rank() : ''}</span></h1>${soundBtn()}</div>
+  app.innerHTML = `<div class="lt lt-home"${tint(cur || mine[0])}><div class="lt-top">${st.home ? `<a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a>` : '<button class="lt-ic" id="lto" aria-label="Гарах, том хүнд">🚪</button>'}<h1><span class="lt-tot">⭐ ${st.total ? st.total() : got}</span></h1>${soundBtn()}</div>
     <main class="lt-map">
     <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<p class="lt-hi">🏆🎉</p>'}</div></div>
+    ${st.rank ? st.rank() : ''}
     <div class="lt-tabs">${WORLDS.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small></button>`; }).join('')}</div>
     ${W.levels.map(([icon, name, c, l], v) => { const L = mine.filter(d => (d.lv || 1) === v + 1), n = doneIn(L); return `<details class="lt-level" style="--lc:${c};--ll:${l}"${v + 1 === openLv ? ' open' : ''}><summary aria-label="${esc(name)}, ${n}/${L.length} дууссан"><span class="lt-badge${icon.length > 2 ? ' s' : ''}">${icon}</span><span class="lt-bar"><i style="width:${n / L.length * 100}%"></i></span><b>${n === L.length ? '🏅' : `${n}/${L.length}`}</b></summary><div class="lt-days">${L.map(tile).join('')}</div></details>`; }).join('')}
     ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
@@ -198,7 +199,8 @@ function play(app, st, d, k) {
       if (over) return; over = true; hush(); snd.good(); confetti(root); root.classList.add('won');
       if (!had) { p.ok = Date.now(); p.e = Math.max(1, (pr.stars || 1) - (p.w || 0)); st.set(it.id, { ...p }); root.insertAdjacentHTML('beforeend', `<div class="lt-plus" role="status" aria-label="${p.e} од">${leo()}${'⭐'.repeat(p.e)}</div>`); }
       const go = () => { if (my !== gen) return; if (k + 1 < d.items.length) play(app, st, d, k + 1); else { gen++; finish(app, st, d); } };
-      root.insertAdjacentHTML('beforeend', '<button class="lt-next" aria-label="Дараагийнх">➜</button>'); root.querySelector('.lt-next').onclick = go; later(go, 2600);
+      root.insertAdjacentHTML('beforeend', '<button class="lt-next" aria-label="Дараагийнх">➜</button>'); root.querySelector('.lt-next').onclick = go;
+      later(() => { if (!(st.party && st.party(go))) later(go, 1700); }, 900);
     }
   });
   later(() => speak(pr.q), 250); scrollTo(0, 0);
@@ -226,6 +228,7 @@ function demo(app, st, d, k) {
 }
 window.Little = {
   leo: '', // app.js ирвэсний зургийг өгнө
+  cheer(el) { confetti(el); snd.win(); },
   stop() { gen++; hush(); document.documentElement.classList.remove('lt-on'); },
   async view(app, parts, st) {
     gen++; hush(); document.documentElement.classList.add('lt-on');
