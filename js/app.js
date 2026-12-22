@@ -93,6 +93,10 @@ const Cloud = {
   adminReset: (t, id, b) => rpc('admin_reset_progress', { p_token: t, p_kid: id, p_book: b }),
   adminSaveBook: (t, b) => rpc('admin_save_book', { p_token: t, p_book: b }),
   adminDeleteBook: (t, id) => rpc('admin_delete_book', { p_token: t, p_id: id }),
+  adminFamily: t => rpc('admin_family', { p_token: t }),
+  adminSaveFamily: (t, id, kids) => rpc('admin_save_family', { p_token: t, p_parent: id, p_kids: kids }),
+  familyKids: t => rpc('family_kids', { p_token: t }),
+  familyReport: t => rpc('family_report', { p_token: t }),
   adminSetSetting: (t, k, v) => rpc('admin_set_setting', { p_token: t, p_key: k, p_value: v })
 };
 const Local = {
@@ -126,6 +130,11 @@ const Local = {
   async adminReset(t, id, b) { const d = this.db(), p = d.prog[id] || {}; for (const k of Object.keys(p)) if (!b || k.startsWith(b + '|')) delete p[k]; this.put(d); const c = LS.get('mt_p_' + id, {}); if (b) delete c[b]; LS.set('mt_p_' + id, b ? c : {}); },
   async adminSaveBook(t, b) { const d = this.db(); d.books = d.books.filter(x => x.id !== b.id); d.books.push(b); this.put(d); },
   async adminDeleteBook(t, id) { const d = this.db(); d.books = d.books.filter(x => x.id !== id); this.put(d); },
+  async adminFamily() { return this.db().family || []; },
+  async adminSaveFamily(t, id, kids) { const d = this.db(); d.family = (d.family || []).filter(f => f.parent !== id).concat(kids.filter(k => k !== id).map(kid => ({ parent: id, kid }))); this.put(d); },
+  mine(t) { const d = this.db(); return d.kids.filter(k => (d.family || []).some(f => 'L:' + f.parent === t && f.kid === k.id)); },
+  async familyKids(t) { return this.mine(t).map(k => k.name); },
+  async familyReport(t) { return { books: this.db().books, kids: await Promise.all(this.mine(t).map(async k => ({ name: k.name, rows: await this.load('L:' + k.id) }))) }; },
   async adminSetSetting(t, k, v) { const d = this.db(); d.settings[k] = v; this.put(d); }
 };
 const API = CLOUD ? Cloud : Local;
@@ -358,6 +367,7 @@ async function route() {
     if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
+    if (parts[0] === 'family') return await viewFamily();
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
@@ -374,7 +384,7 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest|eq|find|fix)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|quest|eq|find|fix|family)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
     else if (/^#\/(little|chess|quest|eq)\/?$/.test(location.hash)) route();
   } catch (e) {
@@ -389,7 +399,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|quest|eq)\/?|#\/parent(\/(kids|report|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|quest|eq)\/?|#\/family\/?|#\/parent(\/(kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -654,6 +664,7 @@ function viewHome() {
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    <div id="fam"></div>
     ${eqBtn()}
     ${chessBtn()}
     ${rankCard(total)}
@@ -668,7 +679,7 @@ function viewHome() {
     </section>` : ''}
     ${groups.map(g => `${g.name ? `<h2 style="margin:22px 0 0">${esc(g.name)}</h2>` : ''}<div class="cards">${g.list.map(b => bookCard(b, books)).join('')}</div>`).join('') || '<p class="panel">Танд одоогоор дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p>'}
   </main>`;
-  loadBoard($('#lb'), Session.get()?.token, kid.id);
+  loadBoard($('#lb'), Session.get()?.token, kid.id); familyBtn($('#fam'));
   if (!rulesPop(() => Prog.synced && rankParty()) && Prog.synced) rankParty();
   $('#cpin').onclick = () => pinChange();
   $('#out').onclick = logout;
@@ -966,6 +977,32 @@ function afterSolve(e, before, pr, w) {
   setTimeout(rankParty, 900);
 }
 
+/* ---------------- Долоо хоногийн тайлан: js/report.js ---------------- */
+const loadReport = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css/report.css' }), need('script', { src: 'js/report.js' })]);
+const progOf = rows => { const P = {}; (rows || []).forEach(r => { (P[r.book] || (P[r.book] = {}))[r.item] = cleanP(r.data); }); return P; };
+const itemsOf = (books, P, bookOf) => books.flatMap(bm => (bookOf(bm.id)?.days || []).flatMap(d => (d.items || []).flatMap((it, k) => { if (!it.pr) return []; const p = (P[bm.id] || {})[ikey(d, it, k)]; return [{ bm, d, k, it, p, s: statusOf(p) }]; })));
+const maxOf = P => Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/.test(k)).map(x => x[1]);
+// books: нэвтрээгүй эцэг эхэд серверээс ирсэн нэмэлт дэвтрийн товч (сэдэв, од)
+async function weekReport(el, name, rows, books) {
+  const P = progOf(rows), L = Data.catalog.filter(b => P[b.id]), own = Object.fromEntries((books || []).map(b => [b.id, b]));
+  const got = {}; await Promise.all(L.map(async b => { got[b.id] = own[b.id] || await Data.book(b.id); }));
+  window.Report.show(el, name, itemsOf(L, P, id => got[id]).filter(x => x.p), maxOf(P), { began, startOf, slipped, needFix, earned, fmtS, now });
+}
+// Эцэг эх өөрийн энгийн бүртгэлээр (PIN) нэвтэрч, өөрт нь холбосон хүүхдийн тайланг уншина. Холбоосыг серверт шалгана.
+async function viewFamily() {
+  document.documentElement.style.setProperty('--band', '#3b3f8f');
+  app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  const hash = location.hash, [r] = await Promise.all([API.familyReport(Session.get().token), loadReport()]);
+  if (location.hash !== hash) return;
+  app.innerHTML = topBar('<a class="pill" href="#/">Буцах</a>') + `<main class="wrap">${r.kids.length ? '<div class="wk-act"><button class="btn" id="wpr">🖨 Хэвлэх, PDF болгох</button></div>' + r.kids.map(() => '<div class="fk"><p class="loading">Ачаалж байна…</p></div>').join('') : '<p class="panel">Энэ бүртгэлд хүүхэд холбоогүй байна.</p>'}</main>`;
+  if ($('#wpr')) $('#wpr').onclick = () => window.print();
+  await Promise.all($$('.fk').map((el, i) => weekReport(el, r.kids[i].name, r.kids[i].rows, r.books)));
+}
+// Нүүр хуудасны товч зөвхөн хүүхэд холбосон бүртгэлд гарна.
+async function familyBtn(el) {
+  try { const L = await API.familyKids(Session.get().token); if (L.length) el.innerHTML = `<a class="findbtn cont" href="#/family">👪 Долоо хоногийн тайлан: ${L.map(esc).join(', ')}</a>`; } catch (e) { /* офлайн: товчгүй */ }
+}
+
 /* ---------------- Эцэг эхийн хэсэг ---------------- */
 const fmtTime = t => { if (!t) return ''; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const Parent = {
@@ -976,7 +1013,7 @@ const Parent = {
     try { this.kids = await API.adminKids(Admin.token); }
     catch (e) { if (e.code === 'NOT_ADMIN') { Admin.clear(); return this.login(); } throw e; }
     const tab = parts[0] || 'kids';
-    const tabs = [['kids', 'Хүүхдүүд'], ['report', 'Тайлан'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо']];
+    const tabs = [['kids', 'Хүүхдүүд'], ['week', '7 хоног'], ['report', 'Тайлан'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо']];
     app.innerHTML = topBar(`<a class="pill" href="#/">Хүүхдийн хэсэг</a><button class="pill" id="aout">Гарах</button>`) +
       `<main class="wrap"><nav class="tabs">${tabs.map(([k, t]) => `<a href="#/parent/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav><div id="pmain"></div></main>`;
     $('#aout').onclick = () => { API.logout(Admin.token); Admin.clear(); location.hash = '#/'; };
@@ -984,6 +1021,7 @@ const Parent = {
     if (SS.get('mt_must_change', false)) return this.mustChange(m);
     if (tab === 'kids') return this.kidsTab(m, parts[1]);
     if (tab === 'report') return this.report(m, parts[1]);
+    if (tab === 'week') return this.week(m, parts[1]);
     if (tab === 'bank') return Bank.view(m, parts.slice(1));
     if (tab === 'settings') return this.settingsTab(m);
   },
@@ -1009,31 +1047,44 @@ const Parent = {
   },
   async kidsTab(m, editId) {
     const kid = editId === 'new' ? { id: null, name: '', books: Data.catalog.filter(b => !b.play).map(b => b.id), rewards: [] } : this.kids.find(k => k.id === editId);
+    const fam = await API.adminFamily(Admin.token).catch(() => null), kidsOf = id => (fam || []).filter(f => f.parent === id).map(f => f.kid);
     if (kid) {
       const groups = {}; Data.catalog.filter(b => !b.all && !b.with).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
         <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
-        <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
+        <fieldset id="kbk" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
         <button type="button" class="btn sm" id="k5">5 настай: зөвхөн зурагт IQ тоглоом</button>
         ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${[b, ...Data.catalog.filter(x => x.with === b.id)].map(x => esc(x.title)).join(' + ')} <span class="hint">${b.count + Data.catalog.filter(x => x.with === b.id).reduce((n, x) => n + x.count, 0)} бодлого</span></label>`).join('')).join('')}</fieldset>
         <label>Шагнал (мөр бүрт: од - шагнал)<textarea id="kr" placeholder="50 - Кино үзэх&#10;150 - Дуртай хоол&#10;300 - Шинэ ном">${esc((kid.rewards || []).map(r => r.stars + ' - ' + r.text).join('\n'))}</textarea></label>
+        ${fam && this.kids.some(k => k.id !== kid.id) ? `<fieldset id="kfam" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Энэ хүн хэний эцэг эх вэ?</legend><p class="hint" style="margin:0">Сонговол өөрийн PIN-ээр ороод зөвхөн тэр хүүхдийн долоо хоногийн тайланг харна. Хүүхдийн бүртгэлд хоосон үлдээнэ.</p>${this.kids.filter(k => k.id !== kid.id).map(k => `<label class="chk"><input type="checkbox" value="${esc(k.id)}" ${kidsOf(kid.id).includes(k.id) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('')}</fieldset>` : ''}
         <p class="err" id="kerr"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Хадгалах</button><a class="btn" href="#/parent/kids">Болих</a>${kid.id ? '<button type="button" class="btn no" id="kdel">Устгах</button>' : ''}</div></form>`;
-      $('#k5').onclick = () => $$('#kf input[type=checkbox]').forEach(c => { c.checked = c.value === LITTLE; });
+      $('#k5').onclick = () => $$('#kbk input[type=checkbox]').forEach(c => { c.checked = c.value === LITTLE; });
       $('#kf').onsubmit = async e => {
         e.preventDefault();
         const rewards = $('#kr').value.split('\n').map(l => l.match(/^\s*(\d+)\s*[-–:=.]?\s*(.+)$/)).filter(Boolean).map(x => ({ stars: +x[1], text: x[2].trim() }));
-        const k = { id: kid.id, name: $('#kn').value, pin: $('#kp').value.trim() || null, books: $$('#kf input[type=checkbox]:checked').map(c => c.value), rewards };
-        try { await API.adminSaveKid(Admin.token, k); toast('Хадгаллаа.'); location.hash = '#/parent/kids'; } catch (err) { $('#kerr').textContent = errText(err); }
+        const k = { id: kid.id, name: $('#kn').value, pin: $('#kp').value.trim() || null, books: $$('#kbk input[type=checkbox]:checked').map(c => c.value), rewards };
+        try { const id = await API.adminSaveKid(Admin.token, k); if ($('#kfam')) await API.adminSaveFamily(Admin.token, id, $$('#kfam input:checked').map(c => c.value)); toast('Хадгаллаа.'); location.hash = '#/parent/kids'; } catch (err) { $('#kerr').textContent = errText(err); }
       };
       if (kid.id) { let arm = 0; $('#kdel').onclick = async e => { if (!arm) { arm = 1; e.target.textContent = 'Итгэлтэй юу? Бүх явц устна. Дахин дар'; return; } await API.adminDeleteKid(Admin.token, kid.id); toast('Устгалаа.'); location.hash = '#/parent/kids'; }; }
       return;
     }
-    m.innerHTML = `<section class="panel lb" id="plb"><h2>🏆 Уралдаан</h2></section><section class="panel"><h2>Хүүхдүүд</h2>${this.kids.length ? this.kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>${(k.books || []).length} дэвтэр · ${(k.rewards || []).length} шагнал${k.pin_changed_at ? ` · 🔑 PIN ${k.pin_changed_by === 'kid' ? 'хүүхэд өөрөө сольсон' : 'та сольсон'} ${fmtTime(k.pin_changed_at)}` : ''}</small></div><a class="btn sm" href="#/parent/report/${esc(k.id)}">Тайлан</a><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Засах</a></div>`).join('') : '<p>Одоохондоо хүүхэд алга.</p>'}
+    m.innerHTML = `<section class="panel lb" id="plb"><h2>🏆 Уралдаан</h2></section><section class="panel"><h2>Хүүхдүүд</h2>${this.kids.length ? this.kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>${(k.books || []).length} дэвтэр · ${(k.rewards || []).length} шагнал${kidsOf(k.id).length ? ` · 👪 ${this.kids.filter(x => kidsOf(k.id).includes(x.id)).map(x => esc(x.name)).join(', ')}: эцэг эх` : ''}${k.pin_changed_at ? ` · 🔑 PIN ${k.pin_changed_by === 'kid' ? 'хүүхэд өөрөө сольсон' : 'та сольсон'} ${fmtTime(k.pin_changed_at)}` : ''}</small></div><a class="btn sm" href="#/parent/week/${esc(k.id)}">7 хоног</a><a class="btn sm" href="#/parent/report/${esc(k.id)}">Тайлан</a><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Засах</a></div>`).join('') : '<p>Одоохондоо хүүхэд алга.</p>'}
       <p style="margin-top:14px"><a class="btn pri" href="#/parent/kids/new">+ Хүүхэд нэмэх</a></p></section>
       <p class="hint">${CLOUD ? 'Хадгалалт: Supabase (бүх төхөөрөмж дээр нэг).' : 'Хадгалалт: зөвхөн энэ төхөөрөмж. Олон төхөөрөмжөөс орохын тулд config.js-д Supabase тохируулна.'}</p>`;
     loadBoard($('#plb'), Admin.token, null);
+  },
+  async week(m, kidId) {
+    if (!this.kids.length) { m.innerHTML = '<p class="panel">Хүүхэд алга.</p>'; return; }
+    const kid = this.kids.find(k => k.id === kidId) || this.kids[0], hash = location.hash;
+    m.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+    const [rows] = await Promise.all([API.adminProgress(Admin.token, kid.id), loadReport()]);
+    if (location.hash !== hash) return;
+    m.innerHTML = `<div class="filters"><select id="wkk" aria-label="Хүүхэд">${this.kids.map(k => `<option value="${esc(k.id)}" ${k.id === kid.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select><button class="btn" id="wpr">🖨 Хэвлэх, PDF болгох</button></div><p class="hint np">Эцэг эхэд нь харуулах бол: Хүүхдүүд → эцэг эхийн бүртгэл → Засах → «Энэ хүн хэний эцэг эх вэ».</p><div id="wkr"></div>`;
+    $('#wkk').onchange = e => { location.hash = '#/parent/week/' + e.target.value; };
+    $('#wpr').onclick = () => window.print();
+    await weekReport($('#wkr'), kid.name, rows);
   },
   async _after() {},
   async report(m, kidId) {
@@ -1041,14 +1092,13 @@ const Parent = {
     const kid = this.kids.find(k => k.id === kidId) || this.kids[0];
     m.innerHTML = '<p class="loading">Ачаалж байна…</p>';
     const rows = await API.adminProgress(Admin.token, kid.id);
-    const P = {}; (rows || []).forEach(r => { (P[r.book] || (P[r.book] = {}))[r.item] = cleanP(r.data); });
+    const P = progOf(rows);
     const books = Data.catalog.filter(b => hasBook(kid, b) || P[b.id]);
     await Promise.all(books.map(b => Data.book(b.id).catch(() => null)));
-    const items = [];
-    books.forEach(bm => { const b = Data.books[bm.id]; if (!b) return; b.days.forEach(d => d.items.forEach((it, k) => { if (!it.pr) return; const p = (P[bm.id] || {})[ikey(d, it, k)]; items.push({ bm, d, k, it, p, s: statusOf(p) }); })); });
+    const items = itemsOf(books, P, id => Data.books[id]);
     const cnt = s => items.filter(x => x.s === s).length;
     const total = items.reduce((a, x) => a + earned(x.p), 0), solved = items.filter(x => x.p && x.p.ok).length;
-    const mx = Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/.test(k)).map(x => x[1]), mxE = mx.reduce((a, p) => a + earned(p), 0);
+    const mx = maxOf(P), mxE = mx.reduce((a, p) => a + earned(p), 0);
     const wrong = items.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0), last = Math.max(0, ...items.map(x => (x.p && x.p.u) || 0));
     const fb = LS.get('mt_rf', { book: '', st: 'problem' });
     let h = `<div class="filters"><select id="rk">${this.kids.map(k => `<option value="${esc(k.id)}" ${k.id === kid.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
