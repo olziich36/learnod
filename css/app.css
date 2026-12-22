@@ -323,3 +323,4 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .dayfull h2{text-align:center}.dayfull .hero-leo{width:110px;margin:0 auto 8px}
 .badge.fixed{background:var(--teall);color:var(--teal)}
 .fixbtn{margin-top:8px}
+.lt-fix{max-width:420px;margin:0 auto 18px}

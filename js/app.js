@@ -230,7 +230,7 @@ function mend(b, i, stars, clean, whole) {
 }
 function giftToast(before) { const after = myTotal(), r = (Prog.kid.rewards || []).filter(x => before < x.stars && after >= x.stars); if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000); }
 // Тоглоомын хэсгүүдэд (little, chess, quest) өгөх нийтлэг функцүүд
-const rules = (id, whole) => ({ may: k => may(id, k), full: fullHtml, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
+const rules = (id, whole) => ({ may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return fixGain(d, stars, whole) > 0 && !fixWait(d); }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
 
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
