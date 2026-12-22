@@ -1,7 +1,7 @@
 /* Админы панел: Самбар, бүртгэлийн нэмэлт удирдлага, нөөц ба үйлдлийн түүх. Эрхийг сервер дээр (_need_admin) шалгана. */
 'use strict';
 (() => {
-const { API, Admin, Data, esc, toast, route, fmtS, fmtN, fmtTime, avatar, loadBoard, errText, CLOUD, now, ubDay } = window.MT;
+const { API, Admin, Data, esc, toast, route, fmtT, fmtN, fmtTime, avatar, loadBoard, errText, CLOUD, now, ubDay } = window.MT;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const when = t => t ? fmtTime(t) : '—';
 const FIELDS = { name: 'нэр', books: 'дэвтэр', rewards: 'шагнал', role: 'төрөл', day_limit: 'өдрийн хязгаар', in_race: 'уралдаан' };
@@ -62,7 +62,7 @@ const UI = {
     const out = L.filter(x => x.p.c === 'out').map(x => x.k), ko = out.filter(k => !isParent(k)), po = out.filter(isParent), hide = Data.settings.familyOnly === true;
     const who = [ko.length ? `Хүүхэд: ${names(ko)}.` : '', po.length ? `Эцэг эх: ${names(po)}.` : ''].filter(Boolean).join(' ');
     el.innerHTML = `<section class="panel"><h2>Хэн идэвхтэй байна</h2><p class="hint">🟢 ${n('on')} одоо сайтад · 🔵 ${n('in')} нэвтэрсэн · ⚪ ${n('out')} нэвтрээгүй. Өөрөө шинэчлэгдэнэ.</p>
-        ${L.map(({ k, i, p }) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)} <span class="pres ${p.c}">${p.t}</span><small>өнөөдөр ${+k.today || 0} бодлого · нийт ${+k.solved || 0} · ${fmtS(+k.stars || 0)} ★${+k.devices > 1 ? ` · ${+k.devices} нэвтрэлт` : ''}</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
+        ${L.map(({ k, i, p }) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)} <span class="pres ${p.c}">${p.t}</span><small>өнөөдөр ${+k.today || 0} бодлого · нийт ${+k.solved || 0} · ${fmtT(+k.stars || 0)} ★${+k.devices > 1 ? ` · ${+k.devices} нэвтрэлт` : ''}</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
         <p class="abtns"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>
       <section class="panel"><h2>👁️ Нэр нуух: ${hide ? 'асаалттай' : 'унтраалттай'}</h2>
         <p>${hide ? 'Гадны хүн нэрсийг харахгүй.' + (out.length ? ` Нэвтрээгүй байна. ${who} Танигдаагүй төхөөрөмжөөс орох бол нэр нуухыг түр унтраана.` : ' Бүгд нэвтэрсэн.')
@@ -93,9 +93,9 @@ const UI = {
       ...on.filter(k => (k.role || 'kid') === 'kid' && !(k.books || []).length).map(k => [`📚 ${esc(k.name)}: дэвтэр оноогоогүй`, `#/parent/kids/${esc(k.id)}`, 'Оноох']),
       ...(CLOUD && (!last || now() - new Date(last.at) > 3 * 864e5) ? [['💾 Сүүлийн 3 хоногт нөөц аваагүй', '#/parent/safe', 'Нөөц авах']] : [])
     ];
-    m.innerHTML = `<div class="tiles"><div class="tile"><b>${sum('today')}</b><span>өнөөдөр бодсон бодлого</span></div><div class="tile"><b>${on.filter(k => +k.today).length} / ${on.length}</b><span>өнөөдөр бодсон хүн</span></div><div class="tile"><b>${fmtS(sum('stars'))} ★</b><span>нийт од</span></div>${CLOUD ? `<div class="tile"><b style="font-size:18px">${last ? fmtTime(last.at) : '—'}</b><span>сүүлийн нөөц</span></div>` : ''}</div>
+    m.innerHTML = `<div class="tiles"><div class="tile"><b>${sum('today')}</b><span>өнөөдөр бодсон бодлого</span></div><div class="tile"><b>${on.filter(k => +k.today).length} / ${on.length}</b><span>өнөөдөр бодсон хүн</span></div><div class="tile"><b>${fmtT(sum('stars'))} ★</b><span>нийт од</span></div>${CLOUD ? `<div class="tile"><b style="font-size:18px">${last ? fmtTime(last.at) : '—'}</b><span>сүүлийн нөөц</span></div>` : ''}</div>
       ${warn.length ? `<section class="panel"><h2>Анхаарах зүйл</h2>${warn.map(([t, h, b]) => `<div class="krow"><div class="nm awarn">${t}</div><a class="btn sm" href="${h}">${b}</a></div>`).join('')}</section>` : ''}
-      ${CLOUD ? '<div id="alive"></div><div id="atime"><section class="panel"><h2>⏱️ Зарцуулсан цаг</h2><p class="hint">Ачаалж байна…</p></section></div>' : `<section class="panel"><h2>Хэн юу хийж байна</h2>${kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}<small>өнөөдөр ${+k.today || 0} · нийт ${+k.solved || 0} бодлого · ${fmtS(+k.stars || 0)} ★</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
+      ${CLOUD ? '<div id="alive"></div><div id="atime"><section class="panel"><h2>⏱️ Зарцуулсан цаг</h2><p class="hint">Ачаалж байна…</p></section></div>' : `<section class="panel"><h2>Хэн юу хийж байна</h2>${kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}<small>өнөөдөр ${+k.today || 0} · нийт ${+k.solved || 0} бодлого · ${fmtT(+k.stars || 0)} ★</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
       <p class="abtns"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>`}
       <section class="panel lb" id="alb"><h2>🏆 Уралдаан</h2></section>
       ${CLOUD ? `<section class="panel"><h2>Сүүлийн үйлдлүүд</h2>${logHtml(log.slice(0, 6))}<p class="abtns"><a class="btn sm" href="#/parent/safe">Бүгдийг харах</a></p></section>` : ''}`;
@@ -121,7 +121,7 @@ const UI = {
   // Бүртгэл засах маягтын доор: од, нэвтрэлт
   account(m, kid) {
     const off = kid.active === false;
-    m.innerHTML = `<form class="panel form" id="asf"><h2>⭐ Од нэмэх, хасах</h2><p class="hint">Одоо ${fmtS(+kid.stars || 0)} ★. Хасах бол хасах тэмдэгтэй бичнэ (жишээ: -5). Хүүхэд нүүр хуудсандаа шалтгааныг нь харна.</p>
+    m.innerHTML = `<form class="panel form" id="asf"><h2>⭐ Од нэмэх, хасах</h2><p class="hint">Одоо ${fmtT(+kid.stars || 0)} ★. Хасах бол хасах тэмдэгтэй бичнэ (жишээ: -5). Хүүхэд нүүр хуудсандаа шалтгааныг нь харна.</p>
         <div class="arow"><label>Од<input type="number" id="asn" min="-5000" max="5000" step="1" required></label><label class="grow">Шалтгаан<input type="text" id="ast" maxlength="100" placeholder="жишээ: Гэрийн даалгавраа сайн хийсэн"></label></div><p class="err" id="ase"></p><div><button class="btn pri">Хадгалах</button></div>
         ${(kid.adjust || []).length ? `<ul class="alog">${kid.adjust.map(a => `<li><span aria-hidden="true">⭐</span><span><b>${fmtN(+a.n)}</b>${a.note ? ' · ' + esc(a.note) : ''}</span><time>${fmtTime(a.at)}</time></li>`).join('')}</ul>` : ''}</form>
       <section class="panel"><h2>🔐 Нэвтрэлт</h2><p>${off ? '⛔ Бүртгэл хаалттай: нэвтэрч чадахгүй, нэр нь жагсаалтад гарахгүй. Од, явц нь хэвээрээ.' : '✅ Бүртгэл нээлттэй.'}${CLOUD ? ` ${+kid.devices || 0} нэвтрэлт идэвхтэй. Сүүлд орсон: ${when(kid.last_seen_at)}.` : ''}${kid.locked_until ? ` 🔒 PIN ${when(kid.locked_until)} хүртэл түгжээтэй.` : ''}</p>
