@@ -194,8 +194,8 @@ const picHtml = pr => pr.pid ? Pics.html(pr.pid) : (pr.pic || '');
 
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
-  kid: null, token: null, data: {}, q: {}, timer: null, state: 'ok',
-  init(kid, token) { this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
+  kid: null, token: null, data: {}, q: {}, timer: null, state: 'ok', synced: false,
+  init(kid, token) { this.synced = false; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
     v.u = Date.now(); (this.data[b] || (this.data[b] = {}))[i] = v;
@@ -206,11 +206,13 @@ const Prog = {
     const rows = await API.load(this.token);
     for (const r of rows || []) {
       const loc = this.get(r.book, r.item);
-      if (!loc || (r.data.u || 0) >= (loc.u || 0)) (this.data[r.book] || (this.data[r.book] = {}))[r.item] = r.data;
+      // Серверт бодсон, энд бодоогүй бол бодсоныг нь үлдээнэ
+      if (!loc || (r.data.ok && !loc.ok) || ((r.data.u || 0) >= (loc.u || 0) && !(loc.ok && !r.data.ok))) (this.data[r.book] || (this.data[r.book] = {}))[r.item] = r.data;
       else this.q[r.book + '|' + r.item] = 1;
     }
     for (const b in this.data) for (const i in this.data[b]) if (!(rows || []).some(r => r.book === b && r.item === i)) this.q[b + '|' + i] = 1;
     LS.set('mt_p_' + this.kid.id, this.data); LS.set('mt_q_' + this.kid.id, this.q);
+    this.synced = true;
     this.flush();
   },
   async flush() {
@@ -337,9 +339,12 @@ async function viewLittle(parts) {
   const kid = Session.get() && Prog.kid;
   if (!kid) return window.Little.view(app, parts, { name: '', home: '#/', get: k => LS.get('mt_little', {})[k], set: (k, v) => { const g = LS.get('mt_little', {}); v.u = Date.now(); g[k] = v; LS.set('mt_little', g); } });
   if (!(kid.books || []).includes(LITTLE)) return window.Little.view(app, parts, { name: '', home: '#/', get: k => littleTmp[k], set: (k, v) => { littleTmp[k] = v; } });
-  const guest = LS.get('mt_little', {});
-  for (const k in guest) if (!Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]);
-  LS.del('mt_little');
+  // Серверийн явцыг татсаны дараа л шилжүүлнэ: өмнө бодсон даалгаврыг хэзээ ч дарж бичихгүй.
+  if (Prog.synced) {
+    const guest = LS.get('mt_little', {});
+    for (const k in guest) if (guest[k].ok && !Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]);
+    LS.del('mt_little');
+  }
   const total = () => Prog.total(kidBooks().map(b => b.id));
   await window.Little.view(app, parts, {
     name: kid.name, home: littleOnly() ? null : '#/', get: k => Prog.get(LITTLE, k),
@@ -367,7 +372,6 @@ async function viewLogin() {
     ${kids.length ? `<div class="kids">${kids.map((k, i) => `<button class="kidbtn" data-id="${esc(k.id)}" data-i="${i}">${avatar(k.name, i)}${esc(k.name)}</button>`).join('')}</div>`
       : Data.settings.familyOnly === true ? `<div class="panel center"><p>Энэ төхөөрөмж шинэ байна. Ээж аав нэг удаа нэвтэрсний дараа хүүхдүүдийн нэр энд гарна.</p><a class="btn pri" href="#/parent">Эцэг эх нэвтрэх</a></div>`
       : `<div class="panel center"><p>Одоохондоо хүүхэд бүртгэгдээгүй байна.</p><a class="btn pri" href="#/parent">Эцэг эх: хүүхдээ нэмэх</a></div>`}
-    <a class="lt-entry" href="#/little"><span>🧠</span><div>IQ тоглоом<small>5 настай хүүхдэд. Уралдаанд орох бол дээрээс нэрээ дарна</small></div></a>
     ${CLOUD ? '' : '<p class="hint center" style="margin-top:22px">Энэ төхөөрөмж дээр хадгална. Олон төхөөрөмжөөс орохын тулд эцэг эх Supabase тохируулна.</p>'}
   </div>`;
   $$('.kidbtn').forEach(b => b.onclick = () => pinPad(kids.find(k => k.id === b.dataset.id), +b.dataset.i));
