@@ -719,7 +719,7 @@ function viewHome() {
     <h1>Сайн уу, ${esc(kid.name)}!</h1>
     <div class="bigstar">${STAR}<b>${fmtT(total)}</b><span>од цуглуулсан</span></div>
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
-  </div></div></header>
+  </div><div id="hfix"></div></div></header>
   <main class="wrap">
     <div id="fam"></div>
     ${eqBtn()}
@@ -737,7 +737,7 @@ function viewHome() {
     </section>` : ''}
     ${groups.map(g => `${g.name ? `<h2 style="margin:22px 0 0">${esc(g.name)}</h2>` : ''}<div class="cards">${g.list.map(b => bookCard(b, books)).join('')}</div>`).join('') || '<p class="panel">Танд одоогоор дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p>'}
   </main>`;
-  loadBoard($('#lb'), Session.get()?.token, kid.id); familyBtn($('#fam'));
+  loadBoard($('#lb'), Session.get()?.token, kid.id); familyBtn($('#fam')); heroFix($('#hfix')).catch(() => {});
   if (!rulesPop(() => Prog.synced && rankParty()) && Prog.synced) rankParty();
   $('#cpin').onclick = () => pinChange();
   $('#out').onclick = logout;
@@ -800,20 +800,35 @@ async function viewFind() {
 }
 
 /* ---------------- Алдаагаа засах ---------------- */
+// Нээлттэй дэвтрүүдийн эхэлсэн бүх бодлого, засвал нэмэгдэх од (g), холбоостой нь
+async function fixItems(want = () => true) {
+  const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => Object.values(Prog.data[b.id] || {}).some(want) && bookOpen(b, ids, x => Prog.bookStars(x)).open);
+  await Promise.all(L.map(b => Data.book(b.id).catch(() => null)));
+  return L.flatMap(bm => (Data.books[bm.id]?.days || []).flatMap((d, di) => d.items.flatMap((it, k) => {
+    const p = it.pr && Prog.get(bm.id, ikey(d, it, k)); if (!p) return [];
+    return [{ bm, d, it, p, g: fixGain(p, it.pr.stars || 1), href: bm.play ? `#/${bm.play}/${bm.play === 'quest' || bm.play === 'eq' ? d.id : d.n}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` }];
+  })));
+}
+// Нүүр хуудасны мэндчилгээний хажууд: засаад од нэмж авах алдаа хэд байгааг хэлнэ
+async function heroFix(el) {
+  const half = p => slipped(p) && !p.ok, all = await fixItems(p => needFix(p) || half(p)); if (!el.isConnected) return;
+  const L = all.filter(x => needFix(x.p) && x.g > 0), g = whole(L.reduce((s, x) => s + x.g, 0)), n = all.filter(x => half(x.p)).length;
+  const card = (b, t, go) => `<a class="hfix" href="#/fix"><b>${b}</b><span>${t}</span><i>${go} ▶</i></a>`;
+  el.innerHTML = L.length ? card(`✏️ ${L.length} алдаатай бодлого байна`, g ? `Алдаагаа засаад <strong>${g} хүртэлх од</strong> нэмж цуглуулаарай!` : 'Алдаагаа засаад оноогоо нэмээрэй!', 'Алдаагаа засах')
+    : n ? card(`✏️ ${n} бодлого дуусаагүй байна`, 'Дахин оролдоод одоо цуглуулаарай!', 'Дуусгах')
+    : Object.values(Prog.data).some(b => Object.values(b).some(began)) ? '<div class="hfix ok"><b>🌟 Мундаг!</b><span>Засаж од нэмэх алдаа үлдээгүй байна.</span></div>' : '';
+}
 async function viewFix() {
   document.documentElement.style.setProperty('--band', '#1d4fc2');
   const top = topBar(`<a class="pill" href="#/">Нүүр</a>`), hash = location.hash;
   app.innerHTML = top + '<p class="loading">Ачаалж байна…</p>';
-  const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => Prog.data[b.id] && bookOpen(b, ids, x => Prog.bookStars(x)).open);
-  await Promise.all(L.map(b => Data.book(b.id).catch(() => null)));
-  if (location.hash !== hash) return;
+  const all = await fixItems(); if (location.hash !== hash) return;
   const today = [], redo = [], open = []; let done = 0;
-  L.forEach(bm => (Data.books[bm.id]?.days || []).forEach((d, di) => d.items.forEach((it, k) => {
-    if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)), g = fixGain(p, it.pr.stars || 1), m = needFix(p);
-    const x = { bm, d, it, p, g, href: bm.play ? `#/${bm.play}/${bm.play === 'quest' || bm.play === 'eq' ? d.id : d.n}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` };
+  all.forEach(x => {
+    const p = x.p, m = needFix(p);
     if (p && p.r && ubDay(p.r) === ubDay(now())) done++;
     if ((m || (slipped(p) && !p.ok)) && slipToday(p)) today.push(x); else if (m) redo.push(x); else if (began(p) && !p.ok) open.push(x);
-  })));
+  });
   const wait = x => x.p.ok ? fixWait(x.p) : 0, sort = A => A.sort((a, b) => wait(a) - wait(b) || b.g - a.g); sort(today); sort(redo);
   const row = (x, tag) => `<a class="fitem" href="${esc(x.href)}"><span class="fi">${esc(x.bm.icon || '📘')}</span><span class="fm"><b>${esc(x.d.title)}</b> <span class="starv">${starsTxt(x.it.pr.stars || 1)}</span><span class="fq">${x.it.pr.q || ''}</span></span>${tag}</a>`;
   const list = (A, tag, max = 100) => A.slice(0, max).map(x => row(x, tag(x))).join('') + (A.length > max ? `<p class="hint">Эхний ${max}-г харууллаа (нийт ${A.length}).</p>` : '');
