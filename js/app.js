@@ -5,6 +5,8 @@
 'use strict';
 // Өөр сайт энэ вэбийг дотроо нууж, товч даруулахаас хамгаална.
 if (window.top !== window.self) { document.body.innerHTML = '<p style="padding:20px"><a href="https://learnod.club" target="_blank" rel="noopener">learnod.club нээх</a></p>'; return; }
+// index.html-ийн ?v= тоо: дараа нь ачаалах css, js мөн ижил хувилбартай хосоороо ирнэ.
+const VER = new URL(document.currentScript.src).search;
 const CFG = window.APP_CONFIG || {};
 const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseKey);
 const $ = (s, r = document) => r.querySelector(s);
@@ -483,7 +485,7 @@ const Fresh = {
       if (!rel || rel === LS.get('mt_rel', '')) return;
       await Data.init();
       const own = [...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(e => e.src || e.href).filter(u => u.startsWith(location.origin + '/'));
-      const more = this.files(Data.builtin).map(f => new URL(f, location.origin + page).href);
+      const more = this.files(Data.builtin).map(f => new URL(/\.(js|css)$/.test(f) ? f + VER : f, location.origin + page).href);
       const diff = await Promise.all([...new Set([location.origin + page, ...own, ...more])].map(async u => {
         const old = await fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }).then(x => x.ok ? x.text() : null, () => null);
         if (old == null) return false;
@@ -554,7 +556,7 @@ async function viewLittle(parts) {
 /* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
 const chessBtn = () => { const b = Data.meta('chess'); return b ? homeBar('org', '#/chess', '<img src="img/chess/wN.svg?2" width="44" height="44" alt="">', `<b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small>`, 'Тоглох ▶') : ''; };
 const loadOnce = {};
-const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Хэсгийг ачаалж чадсангүй')); }; document.head.append(el); });
+const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); if (attrs.src) el.src += VER; else el.href += VER; el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Хэсгийг ачаалж чадсангүй')); }; document.head.append(el); });
 async function viewChess(parts) {
   const id = 'chess', kid = Prog.kid, hash = location.hash;
   if (!window.ChessUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
