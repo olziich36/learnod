@@ -256,7 +256,7 @@ const fixGain = (d, stars, whole) => { if (!d || !d.ok || d.r) return 0; const g
 const FunDay = {
   need: () => Data.baseLimit() || 100,
   open: () => dayUsed(Prog.data) >= FunDay.need() || dayLeft() === 0,
-  btn() { const n = Math.min(dayUsed(Prog.data), FunDay.need()), m = FunDay.need(), o = FunDay.open(); return `<a class="chbtn funbtn${o ? '' : ' shut'}" href="#/fun"><span class="funi" aria-hidden="true">${o ? '🎡' : '🔒'}</span><span class="cht"><b>Зугааны булан</b>${o ? '<small>🎉 Нээлттэй!</small>' : `<span class="funbar"><i style="width:${n / m * 100}%"></i></span><small>Өнөөдөр ${n} / ${m} бодлого</small>`}</span>${o ? '<span class="chgo">Тоглох ▶</span>' : ''}</a>`; }
+  btn: () => FunDay.open() ? homeBar('pur funbtn', '#/fun', '🎡', '<b>Зугааны булан</b><small>Нээлттэй!</small>', 'Тоглох ▶') : homeBar('funbtn shut', '#/fun', '🔒', `<b>Зугааны булан</b><small>Өнөөдөр ${Math.min(dayUsed(Prog.data), FunDay.need())} / ${FunDay.need()} бодлого</small>`)
 };
 const slipped = d => !!(d && (d.w || d.h || d.v && d.self == null || d.self === 0));
 const needFix = d => !!(d && d.ok && !d.r && slipped(d)); // нэг од бодлогод нэмэх од гарахгүй ч дахин бодож засна
@@ -507,9 +507,11 @@ const LITTLE = 'iq5';
 // Нийт од: уралдааны самбартай ижил, бодсон бүх дэвтрээр (одоо оноогоогүй болсон дэвтэр ч орно)
 const myTotal = () => Math.max(0, Prog.total(Object.keys(Prog.data)) + (Prog.kid?.bonus || 0)); // bonus: админы нэмсэн, хассан од
 function rankBar(total) { const r = rankOf(total); return r.next ? `<div class="rkbar" role="img" aria-label="${esc(r.next[1])} цол хүртэл ${fmtT(r.next[0] - whole(total))} од"><i style="width:${(total - r.from) / (r.next[0] - r.from) * 100}%"></i></div>` : ''; }
-function rankCard(total) {
+// Нүүрний товч бүр энэ нэг загвартай (.hbar, css/app.css): өндөр, дүрс, бичвэр, булан, зай нь ижил. Шинэ товчийг үүгээр нэмнэ.
+const homeBar = (cls, href, icon, text, right = '') => `<a class="hbar ${cls}" href="${href}"><span class="hi" aria-hidden="true">${icon}</span><span class="ht">${text}</span>${right && `<span class="hgo">${right}</span>`}</a>`;
+function rankCard(total, cls = '') {
   const r = rankOf(total);
-  return `<section class="rkcard" aria-label="Миний цол"><span class="rkic">${r.icon}</span><div><b>${esc(r.name)}</b>${r.next ? `<div class="rkgo">${rankBar(total)}<span aria-hidden="true">${r.next[2]}</span></div><small>${fmtT(total)} / ${r.next[0]} ⭐<span class="rknx"> · дараагийн цол: ${esc(r.next[1])}</span></small>` : '<small>Хамгийн дээд цол!</small>'}</div></section>`;
+  return `<section class="rkcard${cls}${r.next ? '' : ' rkmax'}" aria-label="Миний цол"><span class="rkic">${r.icon}</span><div><b>${esc(r.name)}</b>${r.next ? `<div class="rkgo">${rankBar(total)}<span aria-hidden="true">${r.next[2]}</span></div><small>${fmtT(total)} / ${r.next[0]} ⭐<span class="rknx"> · дараагийн цол: ${esc(r.next[1])}</span></small>` : '<small>Хамгийн дээд цол!</small>'}</div></section>`;
 }
 // Энэ төхөөрөмж дээр баяр хүргээгүй шинэ цол байвал дэлгэцээр дүүрэн харуулна. Хаахад л «үзсэн» гэж тэмдэглэнэ.
 function rankParty(then) {
@@ -550,7 +552,7 @@ async function viewLittle(parts) {
 }
 
 /* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
-const chessBtn = () => { const b = Data.meta('chess'); return b ? `<a class="chbtn" href="#/chess"><img class="chi" src="img/chess/wN.svg?2" alt=""><span class="cht"><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small></span><span class="chgo">Тоглох ▶</span></a>` : ''; };
+const chessBtn = () => { const b = Data.meta('chess'); return b ? homeBar('org', '#/chess', '<img src="img/chess/wN.svg?2" alt="">', `<b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small>`, 'Тоглох ▶') : ''; };
 const loadOnce = {};
 const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Хэсгийг ачаалж чадсангүй')); }; document.head.append(el); });
 async function viewChess(parts) {
@@ -586,7 +588,7 @@ function topBar(right = '') {
 /* ---------------- Ухааны цамхаг: js/quest.js, css/quest.css. Анх нээхэд л ачаална ---------------- */
 // «X-ийг ол» (js/eq.js, css/eq.css, #/eq) мөн энэ дэлгэцийг хэрэглэнэ.
 const QUEST = { quest: 'quest4', eq: 'eq4' }, questTmp = {};
-const eqBtn = () => { const b = kidBooks().find(x => x.play === 'eq'); return b ? `<a class="chbtn eqbtn" href="#/eq"><span class="eqi" aria-hidden="true">X</span><span class="cht"><b>${esc(b.title)}</b><small>${fmtT(Prog.bookStars(b.id))} / ${b.maxStars} ⭐</small></span><span class="chgo">Бодох ▶</span></a>` : ''; };
+const eqBtn = () => { const b = kidBooks().find(x => x.play === 'eq'); return b ? homeBar('blu', '#/eq', '<i class="eqi">X</i>', `<b>${esc(b.title)}</b><small>${fmtT(Prog.bookStars(b.id))} / ${b.maxStars} ⭐</small>`, 'Бодох ▶') : ''; };
 // Зөвхөн дэвтэр оноосон хүүхдэд нээгдэнэ. Эцэг эх нэвтэрсэн бол туршиж үзнэ: од, явц хадгалагдахгүй.
 async function viewQuest(base, parts) {
   const id = QUEST[base], kid = Session.get() && Prog.kid, mine = !!kid && hasBook(kid, Data.meta(id)), hash = location.hash;
@@ -712,7 +714,7 @@ async function logout() { Spent.save(); await Prog.flush(); API.logout(Session.g
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
-  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? `<a class="findbtn cont" href="#/b/${esc(b.id)}/${pos[b.id]}">▶ Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}</a>` : '';
+  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? homeBar('grn', `#/b/${esc(b.id)}/${pos[b.id]}`, '▶', `Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}`) : '';
 }
 // Дүрэм. Тоо нь эцэг эхийн тохиргоог дагана.
 function rulesList() {
@@ -725,7 +727,7 @@ function rulesList() {
     <li><b>Ажлаа хийчихээд тогло.</b> Өнөөдөр ${FunDay.need()} бодлого бодоход 🎡 Зугааны булан шөнийн 12 цаг хүртэл нээгдэнэ. Тэнд од өгөхгүй.</li>
     ${max ? '<li><b>Шинэ өдөр шөнийн 12 цагт эхэлнэ.</b> Эхэлсэн бодлогоо хэзээ ч дуусгаж болно.</li>' : ''}</ol>`;
 }
-const rulesHtml = () => `<details class="rules" id="rules"><summary>📜 Дүрэм</summary>${rulesList()}</details>`;
+const rulesHtml = () => `<details class="rules" id="rules"><summary class="hbar"><span class="hi" aria-hidden="true">📜</span><span class="ht">Дүрэм</span></summary>${rulesList()}</details>`;
 // Мэдэгдэл: хүүхэд бүрд нэг удаа, эцэг эх хязгаарыг өөрчилбөл дахин нэг удаа гарна.
 function rulesPop(then) {
   const key = 'mt_rules_' + Prog.kid.id, v = 'v2:' + Data.baseLimit();
@@ -771,13 +773,13 @@ function viewHome() {
     ${eqBtn()}
     ${chessBtn()}
     ${FunDay.btn()}
-    ${rankCard(total)}
+    ${rankCard(total, ' hbar')}
     ${(kid.gifts || []).length ? `<section class="daycard"><b>🎁 Нэмэлт од: ${fmtN(kid.bonus)}</b>${kid.gifts.map(g => `<small>${fmtN(g.n)} ★${g.note ? ' · ' + esc(g.note) : ''}</small>`).join('')}</section>` : ''}
     ${dayCard()}
     ${rulesHtml()}
     ${contBtn(books)}
-    <a class="findbtn${dayLeft() ? '' : ' cont'}" href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a>
-    <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
+    ${homeBar(dayLeft() ? '' : 'grn', '#/fix', '📝', 'Өнөөдрийн алдсан бүх бодлогууд')}
+    ${homeBar('', '#/find', '🔎', 'Бодлого сонгох: сэдэв, хүндрэлээр')}
     <section class="panel lb" id="lb"><h2>🏆 Уралдаан</h2><p class="hint">Ачаалж байна…</p></section>
     ${rewards.length ? `<section class="panel"><h2>🎁 Шагнал</h2>${rewards.map(r => `<div class="rw${total >= r.stars ? ' got' : ''}"><span>${total >= r.stars ? '✅' : '🎁'}</span><span class="t">${esc(r.text)}</span><span class="s">${r.stars} ★</span></div>`).join('')}
       ${nextR ? `<p class="hint" style="margin:10px 0 4px">«${esc(nextR.text)}» хүртэл ${fmtT(nextR.stars - whole(total))} од</p><div class="mini"><i style="width:${Math.min(100, total / nextR.stars * 100)}%"></i></div>` : '<p class="hint">Бүх шагналаа авах эрхтэй боллоо! Ээж аавдаа хэлээрэй.</p>'}
@@ -1149,7 +1151,7 @@ async function viewFamily() {
 }
 // Нүүр хуудасны товч зөвхөн хүүхэд холбосон бүртгэлд гарна.
 async function familyBtn(el) {
-  try { const L = await API.familyKids(Session.get().token); if (L.length) el.innerHTML = `<a class="findbtn cont" href="#/family">👪 Долоо хоногийн тайлан: ${L.map(esc).join(', ')}</a>`; } catch (e) { /* офлайн: товчгүй */ }
+  try { const L = await API.familyKids(Session.get().token); if (L.length) el.innerHTML = homeBar('grn', '#/family', '👪', `Долоо хоногийн тайлан: ${L.map(esc).join(', ')}`); } catch (e) { /* офлайн: товчгүй */ }
 }
 
 /* ---------------- Эцэг эхийн хэсэг ---------------- */
