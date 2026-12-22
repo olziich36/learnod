@@ -305,9 +305,21 @@ const Prog = {
       if (Object.keys(this.q).length) this.flush();
     } catch (e) {
       this.setState('off');
-      if (e.code === 'NO_SESSION') { toast('Дахин нэвтэрнэ үү.'); }
+      if (e.code === 'NO_SESSION') return this.signedOut();
       clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 20000);
     }
+  },
+  // Админ гаргасан бол нээлттэй хуудас өөрөө нэвтрэх хэсэг рүү шилжинэ. Илгээгээгүй явц (mt_q_) энэ төхөөрөмжид үлдэж, дахин ороход илгээгдэнэ.
+  signedOut() {
+    clearTimeout(this.timer); const mine = Session.get()?.token === this.token; this.token = null;
+    if (mine) Session.clear(); // өөр цонхонд шинээр нэвтэрсэн бол түүнийг нь хөндөхгүй
+    toast('Нэвтрэлт дууссан байна. PIN-ээрээ дахин орно уу, бодсон бодлого чинь хадгалагдсан.', 5000);
+    setTimeout(() => { history.replaceState(null, '', location.pathname + '#/'); location.reload(); }, 2500);
+  },
+  // Бодлого бодоогүй сууж байсан ч минут тутам шалгана
+  async alive() {
+    if (!this.token || !this.kid || document.hidden || !navigator.onLine) return;
+    const t = this.token; try { await API.me(t); } catch (e) { if (e.code === 'NO_SESSION' && this.token === t) this.signedOut(); }
   },
   setState(s) { this.state = s; const el = $('#sync'); if (el) el.textContent = s === 'ok' ? '' : 'Офлайн: дараа хадгална'; },
   bookStars(b) { let s = 0; for (const i in this.data[b] || {}) s += earned(this.data[b][i]); return s; },
@@ -315,6 +327,7 @@ const Prog = {
   total(books) { return books.reduce((s, b) => s + this.bookStars(b), 0); }
 };
 window.addEventListener('online', () => Prog.flush());
+setInterval(() => Prog.alive(), 6e4);
 const earned = d => (d && d.ok ? (d.e || 0) : 0);
 // Од: нэг дор зөв = бүтэн; буруу бүрд −1 (хамгийн багадаа 1); бодолт харсан бол хагас.
 const calcE = (stars, p) => { const base = Math.max(1, stars - (p.w || 0)); return p.v ? base / 2 : p.h ? base * 0.75 : base; };
