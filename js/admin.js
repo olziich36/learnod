@@ -77,8 +77,8 @@ const UI = {
     const L = kids.map((k, i) => ({ k, i, s: spent(all[i], today) })).sort((a, b) => b.s.today - a.s.today || b.s.week - a.s.week), none = L.filter(x => !x.s.week);
     const about = d => d < EXACT ? '≈ ' : '', label = d => { const x = new Date(d * 864e5); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
     const top = Math.max(1, ...L.flatMap(x => x.s.days));
-    el.innerHTML = `<section class="panel"><h2>⏱️ Зарцуулсан цаг</h2>${L.filter(x => x.s.week).map(({ k, i, s }) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>7 хоногт ${about(today - 6)}${dur(s.week)}</small></div>
-        <div class="tdays" role="img" aria-label="Өдөр бүр: ${s.days.map((d, n) => `${label(today - 6 + n)} ${dur(d)}`).join(', ')}">${s.days.map((d, n) => `<i style="height:${d ? Math.max(3, d / top * 34) : 1}px" title="${label(today - 6 + n)}: ${dur(d)}"></i>`).join('')}</div>
+    el.innerHTML = `<section class="panel"><h2>⏱️ Зарцуулсан цаг</h2>${L.filter(x => x.s.week).map(({ k, i, s }) => `<div class="krow trow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>7 хоногт ${about(today - 6)}${dur(s.week)}</small>
+        <div class="tdays" role="img" aria-label="Өдөр бүр: ${s.days.map((d, n) => `${label(today - 6 + n)} ${dur(d)}`).join(', ')}">${s.days.map((d, n) => `<i style="height:${d ? Math.max(3, d / top * 34) : 1}px" title="${label(today - 6 + n)}: ${dur(d)}"></i>`).join('')}</div></div>
         <div class="ttoday"><b>${s.today ? about(today) : ''}${dur(s.today)}</b><small>өнөөдөр</small></div></div>`).join('') || '<p>Сүүлийн 7 хоногт идэвх алга.</p>'}
         ${none.length ? `<p class="hint">7 хоногт цаг зарцуулаагүй: ${names(none.map(x => x.k))}.</p>` : ''}
         <p class="hint">Хуудас нээлттэй, сүүлийн 5 минутад дэлгэцэд хүрсэн үеийг тоолно.${today - 6 < EXACT ? ' «≈» нь ойролцоо: 12/23-наас өмнөх өдрүүдийг хариулсан цагаас нь тооцсон, бодит цаг арай их байж болно.' : ''}</p></section>`;
