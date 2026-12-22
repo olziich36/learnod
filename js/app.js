@@ -541,12 +541,13 @@ async function viewBook(id, n, focus) {
   const sameBook = CUR && CUR.id === id && $('#bookmain');
   CUR = { id, book, n, unit };
   if (!sameBook) {
-    app.innerHTML = topBar(`<span class="sync" id="sync"></span><a class="pill" href="#/">Нүүр</a>`) + `<header><div class="wrap hero"><div>
+    app.innerHTML = topBar(`<span class="sync" id="sync"></span><button class="pill" id="snd" title="Англи магтаалын дуу"></button><a class="pill" href="#/">Нүүр</a>`) + `<header><div class="wrap hero"><div>
       <h1>${esc(book.title)}</h1><p class="lead">${book.lead || ''}</p>
       <div class="score"><div>${STAR}<b id="st">0</b><span>/ <span id="stmax"></span> од</span></div><div>${CHECK}<b id="dd">0</b><span>/ ${N} ${esc(unit)} дууссан</span></div></div>
     </div><div class="map" id="map"></div></div></header>
     <div class="bar"><div class="wrap"><button id="pv" aria-label="Өмнөх">‹ Өмнөх</button><div class="dn" id="dn"></div><button id="nx" aria-label="Дараах">Дараах ›</button></div></div>
     <main class="wrap" id="bookmain"></main>${book.footer ? `<footer><div class="wrap">${book.footer}</div></footer>` : ''}<div class="plus" id="plus"></div>`;
+    const sb = $('#snd'), sd = () => { const m = window.Praise.mute; sb.textContent = m ? '🔇' : '🔊'; sb.setAttribute('aria-label', m ? 'Дууг асаах' : 'Дууг хаах'); }; sd(); sb.onclick = () => { window.Praise.mute = !window.Praise.mute; sd(); };
     $('#pv').onclick = () => { if (CUR.n > 1) location.hash = `#/b/${id}/${CUR.n - 1}`; };
     $('#nx').onclick = () => { if (CUR.n < N) location.hash = `#/b/${id}/${CUR.n + 1}`; };
   }
@@ -671,7 +672,7 @@ function bindPr(k) {
         p.pk[jx] = i;
         if (pr.parts.every((_, q) => p.pk[q] != null)) {
           p.ok = Date.now(); p.e = calcE(stars, p);
-          const before = myTotal(); save(p); rerender(); afterSolve(p.e, before); return;
+          const before = myTotal(); save(p); rerender(); afterSolve(p.e, before, pr, p.w); return;
         }
       } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), jx + ':' + i]; p.at = [...(p.at || []), Date.now()]; }
       save(p); rerender(); return;
@@ -679,7 +680,7 @@ function bindPr(k) {
     if (i === pr.answer) {
       p.ok = Date.now(); p.pick = i; p.e = calcE(stars, p);
       const before = myTotal();
-      save(p); rerender(); afterSolve(p.e, before);
+      save(p); rerender(); afterSolve(p.e, before, pr, p.w);
     } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), i]; p.at = [...(p.at || []), Date.now()]; save(p); rerender(); }
   });
   $$('[data-a]', w).forEach(b => b.onclick = () => {
@@ -695,17 +696,17 @@ function bindPr(k) {
     } else if (a === 'reveal') { p.v = Date.now(); save(p); rerender(); }
     else if (a === 'selfok' || a === 'selfbad') {
       const before = myTotal();
-      p.ok = Date.now(); p.self = a === 'selfok' ? 1 : 0; p.e = p.self ? stars : 0; save(p); rerender(); afterSolve(p.e, before);
+      p.ok = Date.now(); p.self = a === 'selfok' ? 1 : 0; p.e = p.self ? stars : 0; save(p); rerender(); afterSolve(p.e, before, pr, p.w);
     }
   });
 }
-function afterSolve(e, before) {
+function afterSolve(e, before, pr, w) {
   const { id, book, n } = CUR, d = book.days[n - 1];
   if (e > 0) { const pl = $('#plus'); pl.textContent = '+' + fmtS(e) + ' ★'; pl.classList.remove('go'); void pl.offsetWidth; pl.classList.add('go'); }
   const got = d.items.reduce((s, it, k) => s + earned(Prog.get(id, ikey(d, it, k))), 0);
   const max = d.items.reduce((s, it) => s + (it.pr ? itemStars(it) : 0), 0);
   $('#ds').textContent = `${fmtS(got)} / ${max} ★`; $('#mt').style.width = (max ? got / max * 100 : 0) + '%';
-  if (dayDone(d, id)) $('#win').classList.add('on');
+  if (dayDone(d, id)) { $('#win').classList.add('on'); window.Praise.done(); } else if (e > 0) { const hard = (pr.stars || 1) >= 3; if (window.Praise.ok({ hard, w })) window.Praise.warm(hard); }
   updateBookScore();
   const after = myTotal();
   const r = (Prog.kid.rewards || []).filter(r => before < r.stars && after >= r.stars);
