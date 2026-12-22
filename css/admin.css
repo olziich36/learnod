@@ -8,3 +8,6 @@
 .krow .awarn{font-size:16px}
 .aback{flex:1 0 100%;background:#f1f5ff;border-radius:14px;padding:10px 12px;box-sizing:border-box}.aback[hidden]{display:none}
 .aback p{margin:0 0 8px}
+.pres{display:inline-block;font-size:12px;font-weight:900;border-radius:99px;padding:3px 10px;vertical-align:middle}
+.pres::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
+.pres.on{background:#d9f5e4;color:#0b6b37}.pres.in{background:#e3ebff;color:#1b46a8}.pres.out,.pres.off{background:#eceef4;color:#555d73}
