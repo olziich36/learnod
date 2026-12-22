@@ -314,6 +314,7 @@ const LITTLE = 'iq5';
 const littleOnly = () => { const L = kidBooks(); return L.length > 0 && L.every(b => b.play); };
 const littleTmp = {};
 async function viewLittle(parts) {
+  window.Little.leo = LEO;
   const kid = Session.get() && Prog.kid;
   if (!kid) return window.Little.view(app, parts, { name: '', home: '#/', get: k => LS.get('mt_little', {})[k], set: (k, v) => { const g = LS.get('mt_little', {}); v.u = Date.now(); g[k] = v; LS.set('mt_little', g); } });
   if (!(kid.books || []).includes(LITTLE)) return window.Little.view(app, parts, { name: '', home: '#/', get: k => littleTmp[k], set: (k, v) => { littleTmp[k] = v; } });
