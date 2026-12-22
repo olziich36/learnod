@@ -59,6 +59,8 @@ const RANKS = [[0, 'Шинэ аялагч', '🌱'], [20, 'Тоо сонирхо
 function rankOf(s) { let r = RANKS[0], next = null; for (let i = 0; i < RANKS.length; i++) { if (s >= RANKS[i][0]) { r = RANKS[i]; next = RANKS[i + 1] || null; } } return { name: r[1], icon: r[2], from: r[0], i: RANKS.indexOf(r), next }; }
 
 /* ---------------- Сервер ---------------- */
+// Нууц үг: 4 оронтой PIN эсвэл 6-40 тэмдэгт. Серверийн _pass_ok-той ижил.
+const passOk = s => /^\d{4}$/.test(s || '') || ([...(s || '')].length >= 6 && [...s].length <= 40 && new TextEncoder().encode(s).length <= 72);
 async function rpc(fn, args) {
   const h = { 'Content-Type': 'application/json', apikey: CFG.supabaseKey };
   if (/^eyJ/.test(CFG.supabaseKey)) h.Authorization = 'Bearer ' + CFG.supabaseKey;
@@ -69,8 +71,7 @@ async function rpc(fn, args) {
   return j;
 }
 const Cloud = {
-  listKids: () => rpc('kid_list', { p_device: DEVICE }),
-  login: (id, pin) => rpc('kid_login', { p_kid: id, p_pin: pin, p_device: DEVICE }),
+  signin: (name, pass) => rpc('kid_signin', { p_name: name, p_pass: pass, p_device: DEVICE }),
   me: t => rpc('kid_me', { p_token: t, p_device: DEVICE }),
   logout: t => rpc('kid_logout', { p_token: t }).catch(() => {}),
   changePin: (t, o, n) => rpc('kid_change_pin', { p_token: t, p_old: o, p_new: n }),
@@ -111,11 +112,10 @@ const Local = {
   db() { return LS.get('mt_db', { admin: null, kids: [], prog: {}, books: [], settings: {} }); },
   put(d) { LS.set('mt_db', d); },
   pub(k) { return { id: k.id, name: k.name, books: k.books || [], rewards: k.rewards || [], role: k.role || 'kid', day_limit: k.day_limit ?? null, bonus: (k.adjust || []).reduce((a, x) => a + x.n, 0), gifts: (k.adjust || []).slice(0, 3), resets: {} }; },
-  async listKids() { return this.db().kids.filter(k => k.active !== false).map(k => ({ id: k.id, name: k.name })); },
-  async login(id, pin) { const k = this.db().kids.find(x => x.id === id); if (!k) return { error: 'NO_KID' }; if (k.pin !== await hash(pin)) return { error: 'PIN_WRONG' }; return { token: 'L:' + k.id, kid: this.pub(k) }; },
+  async signin(name, pass) { const n = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), h = await hash(pass), k = this.db().kids.find(x => x.active !== false && n(name) && n(x.name) === n(name) && x.pin === h); return k ? { token: 'L:' + k.id, kid: this.pub(k) } : { error: 'SIGNIN_WRONG' }; },
   async me(t) { const k = this.db().kids.find(x => 'L:' + x.id === t); if (!k) { const e = new Error('NO_SESSION'); e.code = 'NO_SESSION'; throw e; } return this.pub(k); },
   async logout() {},
-  async changePin(t, o, n) { const d = this.db(), k = d.kids.find(x => 'L:' + x.id === t); if (!k) return { error: 'NO_SESSION' }; if (!/^\d{4}$/.test(n)) return { error: 'PIN_FORMAT' }; if (k.pin !== await hash(o)) return { error: 'PIN_WRONG' }; if (o === n) return { error: 'PIN_SAME' }; k.pin = await hash(n); k.pinAt = new Date().toISOString(); k.pinBy = 'kid'; this.put(d); return { ok: true }; },
+  async changePin(t, o, n) { const d = this.db(), k = d.kids.find(x => 'L:' + x.id === t); if (!k) return { error: 'NO_SESSION' }; if (!passOk(n)) return { error: 'PIN_FORMAT' }; if (k.pin !== await hash(o)) return { error: 'PIN_WRONG' }; if (o === n) return { error: 'PIN_SAME' }; k.pin = await hash(n); k.pinAt = new Date().toISOString(); k.pinBy = 'kid'; this.put(d); return { ok: true }; },
   async load(t) { const p = this.db().prog[t.slice(2)] || {}; return Object.entries(p).map(([k, v]) => { const i = k.indexOf('|'); return { book: k.slice(0, i), item: k.slice(i + 1), data: v }; }); },
   async save(t, rows) { const d = this.db(), id = t.slice(2), p = d.prog[id] || (d.prog[id] = {}); rows.forEach(r => { p[r.book + '|' + r.item] = r.data; }); this.put(d); return rows.length; },
   async leaderboard(t) {
@@ -137,7 +137,7 @@ const Local = {
   },
   async adminAction(t, id, a) { const d = this.db(), k = d.kids.find(x => x.id === id); if (a === 'on' || a === 'off') k.active = a === 'on'; this.put(d); },
   async adminStars(t, id, n, note) { const d = this.db(), k = d.kids.find(x => x.id === id); k.adjust = [{ n, note, at: new Date().toISOString() }, ...(k.adjust || [])]; this.put(d); },
-  async adminSaveKid(t, k) { const d = this.db(); let x = k.id && d.kids.find(y => y.id === k.id); if (!x) { if (!/^\d{4}$/.test(k.pin || '')) throw Object.assign(new Error('PIN_FORMAT'), { code: 'PIN_FORMAT' }); x = { id: uid() }; d.kids.push(x); } x.name = k.name.trim(); x.books = k.books; x.rewards = k.rewards; for (const f of ['role', 'day_limit', 'in_race']) if (f in k) x[f] = k[f]; if (k.pin) { x.pin = await hash(k.pin); x.pinAt = new Date().toISOString(); x.pinBy = 'parent'; } this.put(d); return x.id; },
+  async adminSaveKid(t, k) { const d = this.db(); let x = k.id && d.kids.find(y => y.id === k.id); if (!x) { if (!passOk(k.pin)) throw Object.assign(new Error('PIN_FORMAT'), { code: 'PIN_FORMAT' }); x = { id: uid() }; d.kids.push(x); } x.name = k.name.trim(); x.books = k.books; x.rewards = k.rewards; for (const f of ['role', 'day_limit', 'in_race']) if (f in k) x[f] = k[f]; if (k.pin) { x.pin = await hash(k.pin); x.pinAt = new Date().toISOString(); x.pinBy = 'parent'; } this.put(d); return x.id; },
   async adminDeleteKid(t, id) { const d = this.db(); d.kids = d.kids.filter(k => k.id !== id); delete d.prog[id]; this.put(d); LS.del('mt_p_' + id); LS.del('mt_q_' + id); },
   async adminProgress(t, id) { return this.load('L:' + id); },
   async adminReset(t, id, b) { const d = this.db(), p = d.prog[id] || {}; for (const k of Object.keys(p)) if (!b || k.startsWith(b + '|')) delete p[k]; this.put(d); const c = LS.get('mt_p_' + id, {}); if (b) delete c[b]; LS.set('mt_p_' + id, b ? c : {}); },
@@ -152,9 +152,9 @@ const Local = {
 };
 const API = CLOUD ? Cloud : Local;
 const ERR = {
-  PIN_WRONG: 'PIN буруу байна. Дахин оролдоорой.', PASS_WRONG: 'Нууц үг буруу байна.', LOGIN_WRONG: 'Нэвтрэх нэр эсвэл нууц үг буруу байна.', USER_SHORT: 'Нэвтрэх нэр дор хаяж 3 тэмдэгт байна.', NO_KID: 'Ийм хүүхэд олдсонгүй.',
+  PIN_WRONG: 'Одоогийн нууц үг буруу байна.', SIGNIN_WRONG: 'Нэр эсвэл нууц үг буруу байна. Дахин оролдоорой.', NAME_TAKEN: 'Ийм нэртэй бүртгэл байна. Ялгаатай нэр өгнө үү.', PASS_WRONG: 'Нууц үг буруу байна.', LOGIN_WRONG: 'Нэвтрэх нэр эсвэл нууц үг буруу байна.', USER_SHORT: 'Нэвтрэх нэр дор хаяж 3 тэмдэгт байна.', NO_KID: 'Ийм хүүхэд олдсонгүй.',
   PASS_SHORT: 'Нууц үг дор хаяж 10 тэмдэгт байх ёстой.', PASS_LONG: 'Нууц үг хэт урт байна.', PASS_OLD: 'Одоогийн нууц үгээ оруулна уу.',
-  NEW_DEVICE: 'Энэ төхөөрөмж шинэ байна. Админ эхлээд «Админ» хэсгээр нэг удаа нэвтэрнэ.', PIN_FORMAT: 'PIN яг 4 цифр байх ёстой.', PIN_SAME: 'Шинэ PIN хуучнаасаа өөр байх ёстой.', NAME_EMPTY: 'Нэрээ бичнэ үү.',
+  PIN_FORMAT: 'Нууц үг 4 цифр эсвэл 6-40 тэмдэгт байна.', PIN_SAME: 'Шинэ нууц үг хуучнаасаа өөр байх ёстой.', NAME_EMPTY: 'Нэрээ бичнэ үү.',
   NOT_ADMIN: 'Админы нэвтрэлт дууссан байна. Дахин нэвтэрнэ үү.', NO_SESSION: 'Дахин нэвтэрнэ үү.', BOOK_ID: 'Дэвтрийн дугаар буруу.', BAD_VALUE: 'Оруулсан утга буруу байна.', BACKUP_BAD: 'Нөөц файл буруу эсвэл гэмтсэн байна.', PIC_BAD: 'Зураг хэт том эсвэл буруу байна.'
 };
 const errText = e => { const c = (e && (e.code || e.error || e.message)) || ''; if (c === 'LOCKED') { const m = +e.minutes || 10; return `Олон удаа буруу оруулсан тул ${m > 90 ? Math.ceil(m / 60) + ' цаг' : m + ' минут'} түр хаагдлаа.`; }; return ERR[c] || ('Алдаа гарлаа: ' + c + (navigator.onLine ? '' : ' (интернэт холболтоо шалгана уу)')); };
@@ -313,7 +313,7 @@ const Prog = {
   signedOut() {
     clearTimeout(this.timer); const mine = Session.get()?.token === this.token; this.token = null;
     if (mine) Session.clear(); // өөр цонхонд шинээр нэвтэрсэн бол түүнийг нь хөндөхгүй
-    toast('Нэвтрэлт дууссан байна. PIN-ээрээ дахин орно уу, бодсон бодлого чинь хадгалагдсан.', 5000);
+    toast('Нэвтрэлт дууссан байна. Нэр, нууц үгээрээ дахин орно уу, бодсон бодлого чинь хадгалагдсан.', 5000);
     setTimeout(() => { history.replaceState(null, '', location.pathname + '#/'); location.reload(); }, 2500);
   },
   // Бодлого бодоогүй сууж байсан ч минут тутам шалгана
@@ -408,6 +408,13 @@ const Session = {
   set(s) { LS.set('mt_session', s); },
   clear() { LS.del('mt_session'); }
 };
+// Энэ төхөөрөмжөөр нэвтэрсэн хүмүүс: гарсны дараа нэрээ дахин бичихгүй, нэг дараад нууц үгээ оруулна.
+// Нууц үг хадгалахгүй, зөвхөн 4 оронтой эсэхийг (pin) тэмдэглэнэ.
+const Known = {
+  all() { const L = LS.get('mt_known', []); return Array.isArray(L) ? L.filter(x => x && x.id && x.name) : []; },
+  add(kid, pin) { const L = this.all(), i = L.findIndex(x => x.id === kid.id), e = { id: kid.id, name: kid.name, pin: pin ?? (i < 0 ? true : L[i].pin) }; if (i < 0) L.push(e); else L[i] = e; LS.set('mt_known', L.slice(-12)); },
+  clear() { LS.del('mt_known'); }
+};
 const Admin = { get token() { return SS.get('mt_admin', null); }, set(t) { SS.set('mt_admin', t); }, clear() { SS.del('mt_admin'); } };
 
 /* ---------------- Чиглүүлэгч ---------------- */
@@ -439,7 +446,7 @@ async function route() {
 async function refreshMe() {
   const s = Session.get(); if (!s) return;
   try {
-    const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
+    const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
     if (!/^#\/(b|parent|little|chess|quest|eq|find|fix|family)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
@@ -586,25 +593,58 @@ async function viewQuest(base, parts) {
 }
 
 /* ---------------- Нэвтрэх ---------------- */
-async function viewLogin() {
+// Нэг удаа нэр, нууц үгээ бичиж орно, дараа нь «Гарах» дартал нэвтэрсэн хэвээр. Нэрсийн жагсаалт серверээс ирэхгүй.
+async function signIn(name, pass) {
+  const r = await API.signin(name, pass);
+  if (!r || r.error) throw r || new Error('SIGNIN_WRONG');
+  Session.set({ token: r.token, kid: r.kid }); Known.add(r.kid, /^\d{4}$/.test(pass)); Prog.init(r.kid, r.token);
+  try { await Prog.pull(); } catch (e) {}
+  location.hash = '#/'; route();
+}
+const shake = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
+const showPass = '<label class="chk"><input type="checkbox" id="lsee"> Нууц үгээ харах</label>';
+const bindSee = (...ids) => { $('#lsee').onchange = e => ids.forEach(i => { $(i).type = e.target.checked ? 'text' : 'password'; }); };
+function viewLogin() {
   document.documentElement.style.setProperty('--band', '#1d4fc2');
-  let kids = [];
-  try { kids = await API.listKids(); } catch (e) { app.innerHTML = topBar() + `<div class="login"><p class="err center">${esc(errText(e))}</p><p class="center"><button class="btn pri" data-reload="1">Дахин оролдох</button></p></div>`; return; }
+  const L = Known.all(); if (!L.length) return loginForm();
   app.innerHTML = topBar(`<a class="pill" href="#/parent">Админ</a>`) + `<div class="login">
     <div class="hero-leo">${LEO}</div><h1>Сайн уу!</h1><p class="sub">Чи хэн бэ? Нэрээ дар.</p>
-    ${kids.length ? `<div class="kids">${kids.map((k, i) => `<button class="kidbtn" data-id="${esc(k.id)}" data-i="${i}">${avatar(k.name, i)}${esc(k.name)}</button>`).join('')}</div>`
-      : Data.settings.familyOnly === true ? `<div class="panel center"><p>Энэ төхөөрөмж шинэ байна. Админ нэг удаа нэвтэрсний дараа хүүхдүүдийн нэр энд гарна.</p><a class="btn pri" href="#/parent">Админ нэвтрэх</a></div>`
-      : `<div class="panel center"><p>Одоохондоо хүүхэд бүртгэгдээгүй байна.</p><a class="btn pri" href="#/parent">Админ: хүүхэд нэмэх</a></div>`}
-    ${CLOUD ? '' : '<p class="hint center" style="margin-top:22px">Энэ төхөөрөмж дээр хадгална. Олон төхөөрөмжөөс орохын тулд эцэг эх Supabase тохируулна.</p>'}
-  </div>`;
-  $$('.kidbtn').forEach(b => b.onclick = () => pinPad(kids.find(k => k.id === b.dataset.id), +b.dataset.i));
+    <div class="kids">${L.map((k, i) => `<button class="kidbtn" data-i="${i}">${avatar(k.name, i)}${esc(k.name)}</button>`).join('')}</div>
+    <p class="center" style="margin-top:22px"><button class="btn" id="lother">Өөр хүн нэвтрэх</button></p>
+    <p class="center"><button class="linkb" id="lforget">Энэ төхөөрөмжөөс нэрсийг арилгах</button></p></div>`;
+  $$('.kidbtn').forEach(b => b.onclick = () => { const k = L[+b.dataset.i]; k.pin ? pinPad(k, +b.dataset.i) : loginForm(k.name); });
+  $('#lother').onclick = () => loginForm();
+  $('#lforget').onclick = () => { Known.clear(); viewLogin(); };
 }
+function loginForm(name = '') {
+  const back = Known.all().length;
+  app.innerHTML = topBar(`<a class="pill" href="#/parent">Админ</a>`) + `<div class="login">
+    <div class="hero-leo">${LEO}</div><h1>Сайн уу!</h1><p class="sub">Нэр, нууц үгээ оруулна уу. Энэ төхөөрөмж дээр нэг л удаа.</p>
+    <form class="panel form" id="lf"><label>Нэр<input type="text" id="ln" value="${esc(name)}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" required></label>
+      <label>Нууц үг <span class="hint">4 оронтой PIN чинь нууц үг болно</span><input type="password" id="lp" autocomplete="current-password" maxlength="72" required></label>
+      ${showPass}<p class="err" id="lerr" role="alert"></p><button class="btn pri" id="lgo">Нэвтрэх</button>
+      ${back ? '<button type="button" class="btn" id="lback">Буцах</button>' : ''}</form>
+    <p class="hint center">Нэрээ кирилл, латин алинаар нь ч бичиж болно. Нууц үгээ мартвал админд хэлээрэй.</p>
+    ${CLOUD || Local.db().kids.length ? '' : '<p class="center"><a class="btn pri" href="#/parent">Админ: хүүхэд нэмэх</a></p>'}
+    ${CLOUD ? '' : '<p class="hint center">Энэ төхөөрөмж дээр хадгална. Олон төхөөрөмжөөс орохын тулд админ Supabase тохируулна.</p>'}</div>`;
+  $(name ? '#lp' : '#ln').focus(); bindSee('#lp');
+  if (back) $('#lback').onclick = viewLogin;
+  $('#lf').onsubmit = async e => {
+    e.preventDefault(); const go = $('#lgo'); if (go.disabled) return;
+    go.disabled = true; $('#lerr').textContent = 'Шалгаж байна…';
+    try { await signIn($('#ln').value.trim(), $('#lp').value); }
+    catch (err) { if (!go.isConnected) return; go.disabled = false; $('#lerr').textContent = errText(err); shake($('#lf')); $('#lp').select(); }
+  };
+}
+// Энэ төхөөрөмжөөр өмнө нь орсон, 4 оронтой PIN-тэй хүн: уншдаггүй хүүхэд ч тоогоо дараад орно
 function pinPad(kid, i) {
   let pin = '', busy = false;
   const box = $('.login');
   box.innerHTML = `<div class="pinbox" id="pb"><div style="display:flex;justify-content:center">${avatar(kid.name, i)}</div><h2 style="margin:8px 0 0">${esc(kid.name)}</h2><p class="hint">4 оронтой PIN-ээ дар</p>
     <div class="dots" id="dots">${'<i></i>'.repeat(4)}</div><p class="err" id="perr"></p>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button class="ghost" data-x="back" aria-label="Буцах">‹</button><button data-n="0">0</button><button class="ghost" data-x="del" aria-label="Арилгах">⌫</button></div></div>`;
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button class="ghost" data-x="back" aria-label="Буцах">‹</button><button data-n="0">0</button><button class="ghost" data-x="del" aria-label="Арилгах">⌫</button></div>
+    <p><button class="linkb" id="ptype">Нэр, нууц үгээ бичиж орох</button></p></div>`;
+  $('#ptype').onclick = () => loginForm(kid.name);
   const dots = () => $$('#dots i').forEach((d, k) => d.classList.toggle('on', k < pin.length));
   $$('.pad button').forEach(b => b.onclick = async () => {
     if (busy) return;
@@ -614,49 +654,34 @@ function pinPad(kid, i) {
     pin += b.dataset.n; dots();
     if (pin.length === 4) {
       busy = true; $('#perr').textContent = 'Шалгаж байна…';
-      try {
-        const r = await API.login(kid.id, pin);
-        if (r.error) throw r;
-        Session.set({ token: r.token, kid: r.kid }); Prog.init(r.kid, r.token);
-        try { await Prog.pull(); } catch (e) {}
-        location.hash = '#/'; route();
-      } catch (e) {
-        $('#perr').textContent = errText(e); pin = ''; dots(); busy = false;
-        const pb = $('#pb'); pb.classList.remove('shake'); void pb.offsetWidth; pb.classList.add('shake');
-      }
+      try { await signIn(kid.name, pin); }
+      catch (e) { if (!box.isConnected || !$('#perr')) return; $('#perr').textContent = e && e.error === 'SIGNIN_WRONG' ? 'PIN буруу байна. Дахин оролдоорой.' : errText(e); pin = ''; dots(); busy = false; shake($('#pb')); }
     }
   });
 }
 
-/* ---------------- PIN солих (хүүхэд өөрөө) ---------------- */
+/* ---------------- Нууц үг солих (өөрөө) ---------------- */
 function pinChange() {
-  const kid = Prog.kid, steps = ['Одоогийн PIN-ээ дар', 'Шинэ PIN-ээ дар', 'Шинэ PIN-ээ дахин дар'];
-  let step = 0, pin = '', vals = [], busy = false;
-  app.innerHTML = topBar(`<a class="pill" href="#/">Буцах</a>`) + `<div class="login"><div class="pinbox" id="pb"><h2 style="margin:8px 0 0">🔑 PIN солих</h2><p class="hint" id="pstep"></p>
-    <div class="dots" id="dots">${'<i></i>'.repeat(4)}</div><p class="err" id="perr"></p>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button class="ghost" data-x="back" aria-label="Буцах">‹</button><button data-n="0">0</button><button class="ghost" data-x="del" aria-label="Арилгах">⌫</button></div>
-    <p class="hint" style="margin-top:10px">PIN-ээ мартвал ээж аав чинь шинээр тохируулж өгнө.</p></div></div>`;
-  const show = () => { $('#pstep').textContent = `${step + 1}/3 · ${steps[step]}`; $$('#dots i').forEach((d, k) => d.classList.toggle('on', k < pin.length)); };
-  const fail = (msg, back) => { $('#perr').textContent = msg; step = back; pin = ''; vals = vals.slice(0, back); busy = false; show(); const pb = $('#pb'); pb.classList.remove('shake'); void pb.offsetWidth; pb.classList.add('shake'); };
-  show();
-  $$('.pad button').forEach(b => b.onclick = async () => {
-    if (busy) return;
-    if (b.dataset.x === 'back') { location.hash = '#/'; return route(); }
-    if (b.dataset.x === 'del') { pin = pin.slice(0, -1); show(); return; }
-    if (pin.length >= 4) return;
-    pin += b.dataset.n; show();
-    if (pin.length < 4) return;
-    vals[step] = pin; pin = '';
-    if (step === 1 && vals[1] === vals[0]) return fail(ERR.PIN_SAME, 1);
-    if (step < 2) { step++; $('#perr').textContent = ''; return show(); }
-    if (vals[2] !== vals[1]) return fail('Хоёр шинэ PIN таарахгүй байна. Шинэ PIN-ээ дахин дар.', 1);
-    busy = true; $('#perr').textContent = 'Хадгалж байна…';
+  app.innerHTML = topBar(`<a class="pill" href="#/" id="pcx">Буцах</a>`) + `<div class="login"><form class="panel form" id="pcf"><h2>🔑 Нууц үг солих</h2>
+    <p class="hint" style="margin:0">4 цифр, эсвэл 6 ба түүнээс олон тэмдэгт. Урт нь таахад илүү хэцүү.</p>
+    <input type="text" autocomplete="username" value="${esc(Prog.kid.name)}" hidden>
+    <label>Одоогийн нууц үг<input type="password" id="pc0" autocomplete="current-password" maxlength="72" required></label>
+    <label>Шинэ нууц үг<input type="password" id="pc1" autocomplete="new-password" maxlength="40" required></label>
+    <label>Шинэ нууц үгээ дахин<input type="password" id="pc2" autocomplete="new-password" maxlength="40" required></label>
+    ${showPass}<p class="err" id="perr" role="alert"></p><button class="btn pri" id="pcgo">Солих</button>
+    <p class="hint">Сольсны дараа бусад төхөөрөмж дээрээ шинэ нууц үгээрээ дахин орно. Мартвал админ шинээр тохируулж өгнө.</p></form></div>`;
+  $('#pcx').onclick = e => { e.preventDefault(); history.replaceState(null, '', '#/'); route(); }; bindSee('#pc0', '#pc1', '#pc2');
+  $('#pcf').onsubmit = async e => {
+    e.preventDefault(); const go = $('#pcgo'), a = $('#pc0').value, b = $('#pc1').value, bad = m => { $('#perr').textContent = m; shake($('#pcf')); }; if (go.disabled) return;
+    if (!passOk(b)) return bad(ERR.PIN_FORMAT);
+    if (b === a) return bad(ERR.PIN_SAME);
+    if (b !== $('#pc2').value) return bad('Хоёр шинэ нууц үг таарахгүй байна.');
+    go.disabled = true;
     try {
-      const r = await API.changePin(Session.get()?.token, vals[0], vals[1]);
-      if (r && r.error) throw r;
-      toast('PIN солигдлоо. Дараа нэвтрэхдээ шинэ PIN-ээ ашиглаарай.'); location.hash = '#/'; route();
-    } catch (e) { fail(errText(e), (e && (e.code || e.error)) === 'PIN_WRONG' || (e && e.error) === 'LOCKED' ? 0 : 1); }
-  });
+      const r = await API.changePin(Session.get()?.token, a, b); if (r && r.error) throw r;
+      Known.add(Prog.kid, /^\d{4}$/.test(b)); toast('Нууц үг солигдлоо. Дараа нэвтрэхдээ шинийг ашиглаарай.'); location.hash = '#/'; route();
+    } catch (err) { if (go.isConnected) { go.disabled = false; bad(errText(err)); } }
+  };
 }
 
 /* ---------------- Хүүхдийн нүүр ---------------- */
@@ -714,7 +739,7 @@ function viewHome() {
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
   const nextR = rewards.find(r => total < r.stars);
   const groups = []; books.forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
-  app.innerHTML = topBar(`<span class="sync" id="sync"></span>${kid.role === 'admin' ? '<a class="pill" href="#/parent">⚙️ Админ</a>' : ''}<button class="pill" id="cpin" title="PIN солих">🔑 PIN</button><button class="pill" id="out">Гарах</button>`) +
+  app.innerHTML = topBar(`<span class="sync" id="sync"></span>${kid.role === 'admin' ? '<a class="pill" href="#/parent">⚙️ Админ</a>' : ''}<button class="pill" id="cpin" title="Нууц үг солих" aria-label="Нууц үг солих">🔑 Нууц үг</button><button class="pill" id="out">Гарах</button>`) +
   `<header><div class="wrap khero"><div class="hero-leo" style="width:120px">${LEO}</div><div>
     <h1>Сайн уу, ${esc(kid.name)}!</h1>
     <div class="bigstar">${STAR}<b>${fmtT(total)}</b><span>од цуглуулсан</span></div>
@@ -1133,15 +1158,15 @@ const Parent = {
       const groups = {}; Data.catalog.filter(b => !b.all && !b.with).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Бүртгэл нэмэх'}</h2>
         <label>Төрөл<select id="krl">${Object.entries(ROLES).map(([v, t]) => `<option value="${v}" ${(kid.role || 'kid') === v ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="hint" id="krh"></span></label>
-        <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
-        <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
+        <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина. Энэ нэрээр нэвтэрнэ (эможигүй, кирилл латин аль нь ч болно).</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
+        <label>Нууц үг <span class="hint">4 цифр эсвэл 6-40 тэмдэгт.${kid.id ? ' Хоосон үлдээвэл хуучнаараа. Мартвал энд шинийг бичнэ.' : ''}</span><input type="text" id="kp" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" ${kid.id ? '' : 'required'} autocomplete="off"></label>
         <fieldset id="kbk" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
         <button type="button" class="btn sm" id="k5">5 настай: зөвхөн зурагт IQ тоглоом</button>
         ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${[b, ...Data.catalog.filter(x => x.with === b.id)].map(x => esc(x.title)).join(' + ')} <span class="hint">${b.count + Data.catalog.filter(x => x.with === b.id).reduce((n, x) => n + x.count, 0)} бодлого</span></label>`).join('')).join('')}</fieldset>
         <label>Шагнал (мөр бүрт: од - шагнал)<textarea id="kr" placeholder="50 - Кино үзэх&#10;150 - Дуртай хоол&#10;300 - Шинэ ном">${esc((kid.rewards || []).map(r => r.stars + ' - ' + r.text).join('\n'))}</textarea></label>
         <label>Өдрийн шинэ бодлогын дээд тоо <span class="hint">хоосон бол нийтийн тохиргоо (${Data.settings.dayLimit ?? 100}). 0 гэвэл хязгааргүй.</span><input type="number" id="kdl" min="0" max="5000" value="${kid.day_limit ?? ''}" placeholder="${Data.settings.dayLimit ?? 100}"></label>
         <label class="chk"><input type="checkbox" id="krc" ${kid.in_race === false ? '' : 'checked'}> 🏆 Уралдааны самбарт харуулах</label>
-        ${fam && this.kids.some(k => k.id !== kid.id) ? `<fieldset id="kfam" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Энэ хүн хэний эцэг эх вэ?</legend><p class="hint" style="margin:0">Сонговол өөрийн PIN-ээр ороод зөвхөн тэр хүүхдийн долоо хоногийн тайланг харна. Хүүхдийн бүртгэлд хоосон үлдээнэ.</p>${this.kids.filter(k => k.id !== kid.id).map(k => `<label class="chk"><input type="checkbox" value="${esc(k.id)}" ${kidsOf(kid.id).includes(k.id) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('')}</fieldset>` : ''}
+        ${fam && this.kids.some(k => k.id !== kid.id) ? `<fieldset id="kfam" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Энэ хүн хэний эцэг эх вэ?</legend><p class="hint" style="margin:0">Сонговол өөрийн нэр, нууц үгээр ороод зөвхөн тэр хүүхдийн долоо хоногийн тайланг харна. Хүүхдийн бүртгэлд хоосон үлдээнэ.</p>${this.kids.filter(k => k.id !== kid.id).map(k => `<label class="chk"><input type="checkbox" value="${esc(k.id)}" ${kidsOf(kid.id).includes(k.id) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('')}</fieldset>` : ''}
         <p class="err" id="kerr"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Хадгалах</button><a class="btn" href="#/parent/kids">Болих</a>${kid.id ? '<button type="button" class="btn no" id="kdel">Устгах</button>' : ''}</div></form>`;
       $('#k5').onclick = () => $$('#kbk input[type=checkbox]').forEach(c => { c.checked = c.value === LITTLE; });
@@ -1157,7 +1182,7 @@ const Parent = {
       if (kid.id) { let arm = 0; $('#kdel').onclick = async e => { if (!arm) { arm = 1; e.target.textContent = 'Итгэлтэй юу? Дахин дар. Устгахын өмнө нөөц авна'; return; } await API.adminDeleteKid(Admin.token, kid.id); toast('Устгалаа.'); location.hash = '#/parent/kids'; }; }
       return;
     }
-    m.innerHTML = `<section class="panel lb" id="plb"><h2>🏆 Уралдаан</h2></section><section class="panel"><h2>Бүртгэл</h2>${this.kids.length ? this.kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)} <span class="badge">${kidsOf(k.id).length && (k.role || 'kid') === 'kid' ? ROLES.parent : ROLES[k.role] || ROLES.kid}</span>${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}${k.locked_until ? ' <span class="badge trying">🔒 PIN түгжээтэй</span>' : ''}<small>${(k.books || []).length} дэвтэр · ${(k.rewards || []).length} шагнал${kidsOf(k.id).length ? ` · 👪 ${this.kids.filter(x => kidsOf(k.id).includes(x.id)).map(x => esc(x.name)).join(', ')}: эцэг эх` : ''}${k.pin_changed_at ? ` · 🔑 PIN ${k.pin_changed_by === 'kid' ? 'хүүхэд өөрөө сольсон' : 'та сольсон'} ${fmtTime(k.pin_changed_at)}` : ''}</small></div><a class="btn sm" href="#/parent/week/${esc(k.id)}">7 хоног</a><a class="btn sm" href="#/parent/report/${esc(k.id)}">Тайлан</a><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Засах</a></div>`).join('') : '<p>Одоохондоо бүртгэл алга.</p>'}
+    m.innerHTML = `<section class="panel lb" id="plb"><h2>🏆 Уралдаан</h2></section><section class="panel"><h2>Бүртгэл</h2>${this.kids.length ? this.kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)} <span class="badge">${kidsOf(k.id).length && (k.role || 'kid') === 'kid' ? ROLES.parent : ROLES[k.role] || ROLES.kid}</span>${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}${k.locked_until ? ' <span class="badge trying">🔒 Нэвтрэлт түгжээтэй</span>' : ''}<small>${(k.books || []).length} дэвтэр · ${(k.rewards || []).length} шагнал${kidsOf(k.id).length ? ` · 👪 ${this.kids.filter(x => kidsOf(k.id).includes(x.id)).map(x => esc(x.name)).join(', ')}: эцэг эх` : ''}${k.pin_changed_at ? ` · 🔑 нууц үг ${k.pin_changed_by === 'kid' ? 'хүүхэд өөрөө сольсон' : 'та сольсон'} ${fmtTime(k.pin_changed_at)}` : ''}</small></div><a class="btn sm" href="#/parent/week/${esc(k.id)}">7 хоног</a><a class="btn sm" href="#/parent/report/${esc(k.id)}">Тайлан</a><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Засах</a></div>`).join('') : '<p>Одоохондоо бүртгэл алга.</p>'}
       <p style="margin-top:14px"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>
       <p class="hint">${CLOUD ? 'Хадгалалт: Supabase (бүх төхөөрөмж дээр нэг).' : 'Хадгалалт: зөвхөн энэ төхөөрөмж. Олон төхөөрөмжөөс орохын тулд config.js-д Supabase тохируулна.'}</p>`;
     loadBoard($('#plb'), Admin.token, null);
@@ -1229,8 +1254,7 @@ const Parent = {
       <form class="panel form" id="uf"><h2>Админы нэвтрэх нэр солих</h2><label>Шинэ нэвтрэх нэр<input type="text" id="un1" minlength="3" required autocapitalize="none" autocomplete="username"></label><p class="err" id="ue"></p><button class="btn pri">Солих</button></form>
       <form class="panel form" id="pf"><h2>Админы нууц үг солих</h2><label>Одоогийн нууц үг<input type="password" id="pp0" required autocomplete="current-password"></label><label>Шинэ нууц үг (10+ тэмдэгт)<input type="password" id="pp1" minlength="10" required autocomplete="new-password"></label><p class="err" id="pe"></p><button class="btn pri">Солих</button></form>
       ${CLOUD ? `<section class="panel form"><h2>🔒 Хамгаалалт</h2>
-        <label class="chk"><input type="checkbox" id="fo" ${Data.settings.familyOnly === true ? 'checked' : ''}> Хүүхдүүдийн нэрийг зөвхөн манай төхөөрөмжүүдэд харуулах</label>
-        <p class="hint">Асаавал гадны хүн нэрсийг харахгүй, PIN таах ч боломжгүй. Шинэ утас, компьютер дээр та «Админ» хэсгээр нэг удаа нэвтэрч, дараа нь «Гарах» дарахад хүүхдүүд PIN-ээрээ ордог болно.</p>
+        <p class="hint">Хүн бүр нэр, нууц үгээ нэг удаа бичиж орно. Нэрсийн жагсаалт гадны хүнд харагдахгүй. 5 удаа буруу оруулбал 10 минут, дараа нь улам удаан түгжинэ. Танихгүй төхөөрөмжийн буруу оролдлого урьд нь орсон төхөөрөмжийг түгжихгүй. Түгжээг Бүртгэл → Засах хэсгээс тайлна.</p>
         <button type="button" class="btn no" id="fgt">Бусад бүх төхөөрөмжөөс гаргах</button><p class="hint">Утас алдагдвал дарна. Хүүхдүүд дахин нэвтэрнэ, од, явц нь хэвээрээ.</p><p class="err" id="fe"></p></section>` : ''}
       <section class="panel"><h2>Од, цол</h2><p>Бодлого бүрийн од нь хүндээрээ (★–★★★★★). Нэг дор зөв бол бүтэн од, буруу дарах бүрд 1 од хасагдана (хамгийн багадаа 1). Сэжүүр авбал од 25% хасагдана, бодолтыг харчихаад зөв хариулбал хагас од авна. Зөв бодсоны дараа сэжүүр, бодолт харвал од хасагдахгүй. Алдсан бодлогоо 10 минутын дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).</p>
       <p>Цолууд: ${RANKS.map(r => `${r[2]} ${esc(r[1])} (${r[0]})`).join(', ')}.</p></section>`;
@@ -1238,7 +1262,6 @@ const Parent = {
     $('#uf').onsubmit = async e => { e.preventDefault(); try { await API.adminSetUser(Admin.token, $('#un1').value); toast('Нэвтрэх нэр солигдлоо.'); $('#un1').value = ''; } catch (err) { $('#ue').textContent = errText(err); } };
     $('#pf').onsubmit = async e => { e.preventDefault(); $('#pe').textContent = ''; try { const r = await API.adminSetPass(Admin.token, $('#pp1').value, $('#pp0').value); if (r && r.error) throw r; toast('Нууц үг солигдлоо.'); $('#pp0').value = $('#pp1').value = ''; } catch (err) { $('#pe').textContent = errText(err); } };
     if (!CLOUD) return;
-    $('#fo').onchange = async e => { const v = e.target.checked; try { await API.adminSetSetting(Admin.token, 'familyOnly', v); Data.settings.familyOnly = v; LS.set('mt_settings_cache', Data.settings); toast(v ? 'Нэрс гадны хүнд харагдахгүй боллоо.' : 'Нэрс бүх төхөөрөмжид харагдана.'); } catch (err) { e.target.checked = !v; $('#fe').textContent = errText(err); } };
     let arm = 0; $('#fgt').onclick = async e => { if (!arm) { arm = 1; e.target.textContent = 'Итгэлтэй юу? Дахин дар'; return; } try { await API.adminForget(Admin.token); arm = 0; e.target.textContent = 'Бусад бүх төхөөрөмжөөс гаргах'; toast('Бусад бүх төхөөрөмжөөс гаргалаа.'); } catch (err) { $('#fe').textContent = errText(err); } };
   }
 };
