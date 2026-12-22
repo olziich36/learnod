@@ -142,6 +142,7 @@ const Data = {
   catalog: null, books: {}, settings: {}, custom: [],
   async init() {
     if (this.catalog) return;
+    syncClock();
     const [cat, custom, settings] = await Promise.all([
       fetch('data/catalog.json').then(r => r.json()),
       API.customBooks().catch(() => LS.get('mt_custom_cache', [])),
@@ -168,7 +169,9 @@ const Data = {
     const b = await fetch(m.file).then(r => { if (!r.ok) throw new Error('Дэвтэр ачаалж чадсангүй'); return r.json(); });
     return (this.books[id] = b);
   },
-  unlockPct() { const v = this.settings.unlockPct; return v == null ? 70 : +v; }
+  unlockPct() { const v = this.settings.unlockPct; return v == null ? 70 : +v; },
+  // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) 450 байсан.
+  dayLimit() { const v = this.settings.dayLimit, n = v == null ? 100 : +v; return n && ubDay(now()) === FIRST_DAY ? Math.max(n, 450) : n; }
 };
 function summarize(b) {
   let count = b.count || 0, maxStars = b.maxStars || 0;
@@ -192,12 +195,50 @@ const Pics = {
 };
 const picHtml = pr => pr.pid ? Pics.html(pr.pid) : (pr.pic || '');
 
+/* ---------------- Өдрийн хязгаар, алдаагаа засах ---------------- */
+// Төхөөрөмжийн цагийг урагшлуулж шинэ өдөр эхлүүлэхээс сэргийлж, сайтын цагтай тулгана.
+let skew = 0;
+const now = () => Date.now() + skew;
+const syncClock = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(r => {
+  const d = Date.parse(r.headers.get('date')) + (+r.headers.get('age') || 0) * 1000 - Date.now(); skew = Math.abs(d) > 15 * 6e4 ? d : 0;
+}).catch(() => {});
+const ubDay = t => Math.floor((t + 8 * 36e5) / 864e5); // Улаанбаатарын өдөр (UTC+8)
+const FIRST_DAY = ubDay(Date.UTC(2026, 11, 22));
+// Онол унших, жишээ харах нь бодлого эхэлсэнд тооцогдохгүй.
+const began = d => !!(d && (d.ok || d.w || d.h || d.v || d.pk));
+// s: анх оролдсон цаг. Хуучин бичлэгт байхгүй тул бусад цагаас нь тооцно.
+const startOf = d => { if (d.s) return d.s; const L = [d.ok, d.h, d.v, (d.at || [])[0]].filter(Boolean); return L.length ? Math.min(...L) : d.f || d.u || 0; };
+function dayUsed(all) {
+  const t = ubDay(now()); let n = 0;
+  for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
+  return n;
+}
+const dayLeft = () => { const n = Data.dayLimit(); return n ? Math.max(0, n - dayUsed(Prog.data)) : Infinity; };
+// Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
+const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
+const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй!`;
+const fullHtml = back => `<main class="wrap"><section class="panel center dayfull"><div class="hero-leo">${LEO}</div><h2>Өнөөдөр мундаг ажиллалаа!</h2><p>${fullText()}</p><p><a class="btn pri" href="#/fix">✏️ Алдаагаа засах</a> <a class="btn" href="${esc(back)}">Буцах</a></p></section></main>`;
+// Алдсан, сэжүүр эсвэл бодолт харсан бодлогыг хэсэг хугацааны дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).
+const FIX_WAIT = 10 * 6e4;
+const fixGain = (d, stars, whole) => { if (!d || !d.ok || d.r) return 0; const g = Math.max(0, stars - (d.e || 0)) / 2; return whole ? Math.ceil(g) : g; };
+const fixWait = d => Math.max(0, Math.ceil((Math.max(d.ok, d.rt || 0) + FIX_WAIT - Date.now()) / 6e4)); // үлдсэн минут
+function mend(b, i, stars, clean, whole) {
+  const d = Prog.get(b, i), g = fixGain(d, stars, whole); if (!g) return 0;
+  if (!clean) { Prog.set(b, i, { ...d, rt: Date.now() }); return 0; }
+  if (fixWait(d)) return 0;
+  Prog.set(b, i, { ...d, e: (d.e || 0) + g, r: Date.now() }); return g;
+}
+function giftToast(before) { const after = myTotal(), r = (Prog.kid.rewards || []).filter(x => before < x.stars && after >= x.stars); if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000); }
+// Тоглоомын хэсгүүдэд (little, chess, quest) өгөх нийтлэг функцүүд
+const rules = (id, whole) => ({ may: k => may(id, k), full: fullHtml, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
+
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
   kid: null, token: null, data: {}, q: {}, timer: null, state: 'ok', synced: false,
-  init(kid, token) { this.synced = false; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
+  init(kid, token) { this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
+    const old = this.get(b, i); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
     v.u = Date.now(); (this.data[b] || (this.data[b] = {}))[i] = v;
     LS.set('mt_p_' + this.kid.id, this.data); this.q[b + '|' + i] = 1; LS.set('mt_q_' + this.kid.id, this.q);
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 600);
@@ -262,6 +303,7 @@ function cleanP(d) {
 }
 function statusOf(d) {
   if (!d) return 'none';
+  if (d.ok && d.r) return 'fixed';
   if (d.ok && d.self === 1) return 'self_ok';
   if (d.ok && d.self === 0) return 'self_bad';
   if (d.ok && d.v) return 'withsol';
@@ -272,7 +314,7 @@ function statusOf(d) {
   if (d.w) return 'trying';
   return 'none';
 }
-const STATUS = { perfect: 'Нэг дор зөв', tries: 'Оролдлогоор зөв', withsol: 'Бодолт харж бодсон', withhint: 'Сэжүүр авч бодсон', self_ok: 'Зөв бодсон (өөрөө шалгасан)', self_bad: 'Буруу бодсон (өөрөө шалгасан)', viewed: 'Бодолт харсан, хариулаагүй', trying: 'Алдсан, дуусаагүй', none: 'Бодоогүй' };
+const STATUS = { perfect: 'Нэг дор зөв', fixed: 'Алдаагаа зассан', tries: 'Оролдлогоор зөв', withsol: 'Бодолт харж бодсон', withhint: 'Сэжүүр авч бодсон', self_ok: 'Зөв бодсон (өөрөө шалгасан)', self_bad: 'Буруу бодсон (өөрөө шалгасан)', viewed: 'Бодолт харсан, хариулаагүй', trying: 'Алдсан, дуусаагүй', none: 'Бодоогүй' };
 function streakOf(all) {
   const days = new Set(); for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (d.ok) days.add(new Date(d.ok).toDateString()); }
   let n = 0; const t = new Date(); if (!days.has(t.toDateString())) t.setDate(t.getDate() - 1);
@@ -312,6 +354,7 @@ async function route() {
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
     if (parts[0] === 'find') return await viewFind();
+    if (parts[0] === 'fix') return await viewFix();
     return viewHome();
   } catch (e) {
     console.error(e);
@@ -323,7 +366,7 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest|eq)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|quest|eq|find|fix)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
     else if (/^#\/(little|chess|quest|eq)\/?$/.test(location.hash)) route();
   } catch (e) {
@@ -399,11 +442,12 @@ async function viewLittle(parts) {
   // Серверийн явцыг татсаны дараа л шилжүүлнэ: өмнө бодсон даалгаврыг хэзээ ч дарж бичихгүй.
   if (Prog.synced) {
     const guest = LS.get('mt_little', {});
-    for (const k in guest) if (guest[k].ok && !Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]);
-    LS.del('mt_little');
+    // Өдрийн хязгаараас илүүг нь дараагийн өдөр шилжүүлнэ.
+    for (const k in guest) { if (guest[k].ok && !Prog.get(LITTLE, k)?.ok) { if (!may(LITTLE, k)) continue; Prog.set(LITTLE, k, guest[k]); } delete guest[k]; }
+    if (Object.keys(guest).length) LS.set('mt_little', guest); else LS.del('mt_little');
   }
   await window.Little.view(app, parts, {
-    name: kid.name, home: littleOnly() ? null : '#/', get: k => Prog.get(LITTLE, k),
+    ...rules(LITTLE, true), name: kid.name, home: littleOnly() ? null : '#/', get: k => Prog.get(LITTLE, k),
     set(k, v) {
       const before = myTotal(); Prog.set(LITTLE, k, v);
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
@@ -424,7 +468,7 @@ async function viewChess(parts) {
   await Promise.all([need('link', { rel: 'stylesheet', href: 'css/chess.css' }), need('script', { src: 'js/chess.js' })]);
   if (location.hash !== hash) return;
   await window.ChessUI.view(app, parts, {
-    name: kid.name, home: littleOnly() ? '#/little' : '#/', load: () => Data.book(id), calc: calcE, get: k => Prog.get(id, k), party: rankParty,
+    ...rules(id), name: kid.name, home: littleOnly() ? '#/little' : '#/', load: () => Data.book(id), calc: calcE, get: k => Prog.get(id, k), party: rankParty,
     set(k, v) {
       const before = myTotal(); Prog.set(id, k, v);
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
@@ -452,7 +496,7 @@ async function viewQuest(base, parts) {
   if (location.hash !== hash) return;
   const key = `mt_${base}_` + (mine ? kid.id : 'try');
   await window.Quest.view(app, parts, {
-    base, name: mine ? kid.name : '', home: mine ? '#/' : '#/parent/bank', load: () => Data.book(id), calc: calcE,
+    ...(mine ? rules(id) : {}), base, name: mine ? kid.name : '', home: mine ? '#/' : '#/parent/bank', load: () => Data.book(id), calc: calcE,
     get: k => mine ? Prog.get(id, k) : questTmp[k],
     set(k, v) {
       if (!mine) { questTmp[k] = v; return; }
@@ -550,6 +594,11 @@ function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
   return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? `<a class="findbtn cont" href="#/b/${esc(b.id)}/${pos[b.id]}">▶ Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}</a>` : '';
 }
+function dayCard() {
+  const max = Data.dayLimit(); if (!max) return '';
+  const n = dayUsed(Prog.data), left = Math.max(0, max - n);
+  return `<section class="daycard${left ? '' : ' full'}"><b>📅 Өнөөдөр: ${n} / ${max} шинэ бодлого</b><div class="mini"><i style="width:${Math.min(100, n / max * 100)}%"></i></div><small>${left ? 'Яарах хэрэггүй, сайн бодоорой. Алдаагаа засахад хязгаарт тооцогдохгүй.' : fullText()}</small></section>`;
+}
 function viewHome() {
   if (littleOnly()) return location.replace('#/little'); // уншдаггүй хүүхэд шууд зурагт тоглоом руугаа орно
   document.documentElement.style.setProperty('--band', '#1d4fc2');
@@ -567,7 +616,9 @@ function viewHome() {
     ${eqBtn()}
     ${chessBtn()}
     ${rankCard(total)}
+    ${dayCard()}
     ${contBtn(books)}
+    <a class="findbtn" href="#/fix">✏️ Алдаагаа засаж од нэмэх</a>
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
     <section class="panel lb" id="lb"><h2>🏆 Уралдаан</h2><p class="hint">Ачаалж байна…</p></section>
     ${rewards.length ? `<section class="panel"><h2>🎁 Шагнал</h2>${rewards.map(r => `<div class="rw${total >= r.stars ? ' got' : ''}"><span>${total >= r.stars ? '✅' : '🎁'}</span><span class="t">${esc(r.text)}</span><span class="s">${r.stars} ★</span></div>`).join('')}
@@ -630,6 +681,29 @@ async function viewFind() {
   };
   $('#fb').onchange = () => { const g = LS.get('mt_find', {}); g.book = $('#fb').value; g.topic = ''; LS.set('mt_find', g); viewFind(); };
   ['#ft', '#fs', '#fo'].forEach(s => $(s).onchange = draw); draw();
+}
+
+/* ---------------- Алдаагаа засах ---------------- */
+async function viewFix() {
+  document.documentElement.style.setProperty('--band', '#1d4fc2');
+  const top = topBar(`<a class="pill" href="#/">Нүүр</a>`), hash = location.hash;
+  app.innerHTML = top + '<p class="loading">Ачаалж байна…</p>';
+  const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => b.play !== 'little' && Prog.data[b.id] && bookOpen(b, ids, x => Prog.bookStars(x)).open);
+  await Promise.all(L.map(b => Data.book(b.id).catch(() => null)));
+  if (location.hash !== hash) return;
+  const redo = [], open = [];
+  L.forEach(bm => (Data.books[bm.id]?.days || []).forEach((d, di) => d.items.forEach((it, k) => {
+    if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)), g = fixGain(p, it.pr.stars || 1);
+    const x = { bm, d, it, p, g, href: bm.play ? `#/${bm.play}/${bm.play === 'chess' ? d.n : d.id}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` };
+    if (g) redo.push(x); else if (began(p) && !p.ok) open.push(x);
+  })));
+  redo.sort((a, b) => fixWait(a.p) - fixWait(b.p) || b.g - a.g);
+  const row = (x, tag) => `<a class="fitem" href="${esc(x.href)}"><span class="fi">${esc(x.bm.icon || '📘')}</span><span class="fm"><b>${esc(x.d.title)}</b> <span class="starv">${starsTxt(x.it.pr.stars || 1)}</span><span class="fq">${x.it.pr.q || ''}</span></span>${tag}</a>`;
+  const list = (A, tag) => A.slice(0, 100).map(x => row(x, tag(x))).join('') + (A.length > 100 ? `<p class="hint">Эхний 100-г харууллаа (нийт ${A.length}).</p>` : '');
+  app.innerHTML = top + `<main class="wrap"><section class="panel"><h2>✏️ Алдаагаа засах</h2>
+    <p class="hint">Алдсан, сэжүүр эсвэл бодолт харсан бодлогоо 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг буцааж авна. Дахин алдвал бас 10 минут хүлээнэ. Өдрийн хязгаарт тооцогдохгүй.</p>
+    ${redo.length ? `<p><b>${redo.length} бодлого, нийт +${fmtS(redo.reduce((s, x) => s + x.g, 0))} ★</b></p>` + list(redo, x => { const m = fixWait(x.p); return m ? `<span class="badge">⏳ ${m} мин</span>` : `<span class="badge fixed">+${fmtS(x.g)} ★</span>`; }) : '<p>Засах алдаа алга. Мундаг!</p>'}</section>
+    ${open.length ? `<section class="panel"><h2>Эхэлсэн, дуусаагүй</h2>${list(open, () => '<span class="badge trying">Дуусгах</span>')}</section>` : ''}</main>`;
 }
 
 /* ---------------- Дэвтэр ---------------- */
@@ -729,8 +803,14 @@ function dayStarted(d) { return d.items.some((it, k) => Prog.get(CUR.id, ikey(d,
 function exHtml(ex, k) {
   return `<div class="ex"><span class="tag">Жишээ ${k + 1}</span><span class="src">${esc(ex.src || '')}</span><p class="q">${ex.q}</p>${ex.pic ? `<div class="pic">${ex.pic}</div>` : ''}<details class="exsol" data-k="${k}"><summary>📘 Жишээний бодолтыг харах</summary><p class="sol">${ex.sol}</p></details></div>`;
 }
+// Дахин бодож байгаа бодлогын түр явц: зөв бодох хүртэл хадгалсан явцад хүрэхгүй.
+const REDO = {};
+function fixHtml(p, stars) {
+  const g = fixGain(p, stars); if (!g) return '';
+  const m = fixWait(p); return m ? `<p class="hint">✏️ ${m} минутын дараа алдаагүй дахин бодвол +${fmtS(g)} ★ авна.</p>` : `<button class="solbtn fixbtn" data-a="redo">✏️ Дахин бодож алдаагаа засах <span class="free">+${fmtS(g)} ★</span></button>`;
+}
 function prHtml(pr, k) {
-  const { id, book, n } = CUR, d = book.days[n - 1], key = ikey(d, d.items[k], k), p = Prog.get(id, key) || {}, stars = pr.stars || 1;
+  const { id, book, n } = CUR, d = book.days[n - 1], key = ikey(d, d.items[k], k), again = REDO[id + '|' + key], p = again || Prog.get(id, key) || {}, stars = pr.stars || 1;
   const st = statusOf(p), ok = !!p.ok;
   const cls = ok ? (p.v || p.self === 0 ? ' ws done' : ' ok done') : '';
   const pot = calcE(stars, p);
@@ -757,7 +837,9 @@ function prHtml(pr, k) {
     }).join('')}</div>`;
   }
   let fb = '';
-  if (ok) fb = p.e ? `${STAR.replace('<svg', '<svg style="width:22px;display:inline;vertical-align:-4px"')} Зөв! +${fmtS(p.e)} од авлаа.${p.v && p.self == null ? ' (бодолт харсан тул хагас)' : p.h && p.self == null ? ' (сэжүүр авсан тул −25%)' : ''}` : (p.self === 0 ? 'Дараагийн удаа заавал чадна! Бодолтыг сайн ойлгоорой.' : 'Зөв.');
+  if (ok && p.r) fb = `Алдаагаа заслаа! Нийт ${fmtS(p.e)} од авлаа.`;
+  else if (again) fb = p.w ? 'Арай өөр байна. Зөвийг нь олоод, 10 минутын дараа дахин оролдоорой.' : 'Дахин бодож байна: алдаагүй бодвол од нэмэгдэнэ.';
+  else if (ok) fb = p.e ? `${STAR.replace('<svg', '<svg style="width:22px;display:inline;vertical-align:-4px"')} Зөв! +${fmtS(p.e)} од авлаа.${p.v && p.self == null ? ' (бодолт харсан тул хагас)' : p.h && p.self == null ? ' (сэжүүр авсан тул −25%)' : ''}` : (p.self === 0 ? 'Дараагийн удаа заавал чадна! Бодолтыг сайн ойлгоорой.' : 'Зөв.');
   else if (p.w && pr.type !== 'self') fb = `Арай өөр байна. Дахин бодоод үз! Одоо ${fmtS(pot)} од авах боломжтой.`;
   else if (pr.type === 'multi' && p.pk && Object.keys(p.pk).length) fb = `Зөв! Үлдсэн хэсгүүдийг бодоорой.`;
   h += `<p class="fb${ok ? (p.e ? ' y' : '') : (p.w ? ' n' : '')}" id="f${k}" aria-live="polite">${fb}</p>`;
@@ -765,17 +847,23 @@ function prHtml(pr, k) {
   if (pr.type !== 'self') {
     if (ok && pr.hint) h += `<details><summary>💡 Сэжүүр <span class="free">од хасагдахгүй</span></summary><p>${pr.hint}</p></details>`;
     if (p.vs || ok) h += `<details ${p.vs && !ok ? 'open' : ''}><summary>Бодолтыг харах${ok ? ' <span class="free">од хасагдахгүй</span>' : ''}</summary><p>${pr.sol}</p></details>`;
-    else h += `<div id="sb${k}">${pr.hint && !p.h ? `<button class="solbtn hintbtn" data-a="hint">💡 Сэжүүр авах <span class="cost">−${fmtS(pot - pot * 0.75)} ★</span></button>` : ''}<button class="solbtn" data-a="ask">Бодолтыг харах <span class="cost">−${fmtS(pot - (p.h ? pot / 0.75 : pot) / 2)} ★</span></button></div>`;
+    else if (!again) h += `<div id="sb${k}">${pr.hint && !p.h ? `<button class="solbtn hintbtn" data-a="hint">💡 Сэжүүр авах <span class="cost">−${fmtS(pot - pot * 0.75)} ★</span></button>` : ''}<button class="solbtn" data-a="ask">Бодолтыг харах <span class="cost">−${fmtS(pot - (p.h ? pot / 0.75 : pot) / 2)} ★</span></button></div>`;
   }
+  if (ok) h += fixHtml(p, stars);
   return h + '</div>';
 }
 function bindPr(k) {
   const { id, book, n } = CUR, d = book.days[n - 1], it = d.items[k], pr = it.pr, key = ikey(d, it, k), stars = pr.stars || 1;
   const w = $('#w' + k);
   const rerender = () => { w.innerHTML = prHtml(pr, k); Pics.fill(w); bindPr(k); };
-  const save = p => { if (!p.f) p.f = Date.now(); Prog.set(id, key, p); };
+  const rk = id + '|' + key, cur = () => ({ ...(REDO[rk] || Prog.get(id, key) || {}) });
+  const save = p => { if (REDO[rk]) { REDO[rk] = p; return; } if (!p.f) p.f = Date.now(); Prog.set(id, key, p); };
+  // Шинэ бодлого эхлэх эрх дууссан бол хариултыг авахгүй, тайлбар харуулна.
+  const stop = () => { if (REDO[rk] || may(id, key)) return false; const f = $('#f' + k); f.className = 'fb n'; f.innerHTML = `📅 ${fullText()} <a href="#/fix">✏️ Алдаагаа засах</a>`; return true; };
+  // Дахин бодолт дууслаа: алдаагүй бол од нэмнэ.
+  const redone = clean => { const before = myTotal(); delete REDO[rk]; const g = mend(id, key, stars, clean); rerender(); if (g) afterSolve(g, before, pr, 0); };
   $$('.opt', w).forEach(b => b.onclick = () => {
-    const p = { ...(Prog.get(id, key) || {}) }; if (p.ok) return;
+    const p = cur(); if (p.ok || stop()) return;
     const i = +b.dataset.i;
     if (pr.type === 'multi') {
       const jx = +b.dataset.p, pt = pr.parts[jx];
@@ -783,20 +871,24 @@ function bindPr(k) {
       if (i === pt.answer) {
         p.pk[jx] = i;
         if (pr.parts.every((_, q) => p.pk[q] != null)) {
+          if (REDO[rk]) return redone(!p.w);
           p.ok = Date.now(); p.e = calcE(stars, p);
           const before = myTotal(); save(p); rerender(); afterSolve(p.e, before, pr, p.w); return;
         }
-      } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), jx + ':' + i]; p.at = [...(p.at || []), Date.now()]; }
+      } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), jx + ':' + i]; p.at = [...(p.at || []), Date.now()]; if (REDO[rk]) mend(id, key, stars, false); }
       save(p); rerender(); return;
     }
     if (i === pr.answer) {
+      if (REDO[rk]) return redone(!p.w);
       p.ok = Date.now(); p.pick = i; p.e = calcE(stars, p);
       const before = myTotal();
       save(p); rerender(); afterSolve(p.e, before, pr, p.w);
-    } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), i]; p.at = [...(p.at || []), Date.now()]; save(p); rerender(); }
+    } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), i]; p.at = [...(p.at || []), Date.now()]; if (REDO[rk]) mend(id, key, stars, false); save(p); rerender(); }
   });
   $$('[data-a]', w).forEach(b => b.onclick = () => {
-    const a = b.dataset.a, p = { ...(Prog.get(id, key) || {}) };
+    const a = b.dataset.a, p = cur();
+    if (a === 'redo') { if (!fixWait(p)) REDO[rk] = {}; rerender(); return; }
+    if (stop()) return;
     if (a === 'hint') {
       $('#sb' + k).innerHTML = `<div class="warn">Сэжүүр авбал ${fmtS(calcE(stars, p) * 0.25)} од хасагдаж, ${fmtS(calcE(stars, p) * 0.75)} од авах боломж үлдэнэ (25%). Авах уу?<div class="btns"><button class="btn" data-b="no">Үгүй, өөрөө бодъё</button><button class="btn pri" data-b="yes">Тийм, сэжүүр авъя</button></div></div>`;
       $('[data-b=no]', w).onclick = rerender;
@@ -807,6 +899,7 @@ function bindPr(k) {
       $('[data-b=yes]', w).onclick = () => { const q = { ...(Prog.get(id, key) || {}) }; if (!q.ok && !q.v) q.v = Date.now(); q.vs = 1; save(q); rerender(); };
     } else if (a === 'reveal') { p.v = Date.now(); save(p); rerender(); }
     else if (a === 'selfok' || a === 'selfbad') {
+      if (REDO[rk]) return redone(a === 'selfok');
       const before = myTotal();
       p.ok = Date.now(); p.self = a === 'selfok' ? 1 : 0; p.e = p.self ? stars : 0; save(p); rerender(); afterSolve(p.e, before, pr, p.w);
     }
@@ -915,6 +1008,7 @@ const Parent = {
       <div class="tiles"><div class="tile"><b>${fmtS(total + mxE)} ★</b><span>цуглуулсан од</span></div><div class="tile"><b>${solved} / ${items.length}</b><span>бодсон бодлого</span></div>
       <div class="tile"><b>${cnt('perfect')}</b><span>нэг дор зөв</span></div><div class="tile"><b>${cnt('tries')}</b><span>оролдлогоор зөв</span></div>
       <div class="tile"><b class="${cnt('withsol') ? 'bad' : ''}">${cnt('withsol') + cnt('viewed')}</b><span>бодолт харсан</span></div><div class="tile"><b class="${wrong ? 'bad' : ''}">${wrong}</b><span>буруу дарсан</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.xv).length}</b><span>төстэй жишээ харж бодсон</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.h).length}</b><span>сэжүүр авсан</span></div>
+      <div class="tile"><b>${dayUsed(P)}${Data.dayLimit() ? ' / ' + Data.dayLimit() : ''}</b><span>өнөөдөр эхэлсэн шинэ бодлого</span></div><div class="tile"><b>${cnt('fixed')}</b><span>алдаагаа зассан</span></div>
       <div class="tile"><b>${streakOf(P)}</b><span>өдөр дараалсан</span></div>${mx.length ? `<div class="tile"><b>${mx.reduce((a, p) => a + (+p.n || 0), 0)}</b><span>∞ Сорилд бодсон, дээд түвшин ⚡${Math.max(...mx.map(p => +p.best || 1))}</span></div>` : ''}<div class="tile"><b style="font-size:18px">${last ? fmtTime(last) : '—'}</b><span>сүүлд бодсон</span></div></div>`;
     h += `<section class="panel"><h2>Дэвтэр, өдөр бүрээр</h2>${books.map(bm => { const b = Data.books[bm.id]; if (!b) return ''; return `<h3 style="margin:14px 0 6px">${esc(bm.title)}</h3><div class="tw"><table class="stt"><thead><tr><th>№</th><th>Сэдэв</th><th>Бодсон</th><th>Од</th><th>Нэг дор</th><th>Бодолт харсан</th><th>Алдаа</th></tr></thead><tbody>${b.days.map(d => { const L = items.filter(x => x.bm.id === bm.id && x.d === d); if (!L.some(x => x.p)) return ''; const st = L.reduce((a, x) => a + earned(x.p), 0), mx = L.reduce((a, x) => a + (x.it.pr.stars || 1), 0); return `<tr><td>${d.n}</td><td>${esc(d.title)}</td><td class="n">${L.filter(x => x.p && x.p.ok).length} / ${L.length}</td><td class="n">${fmtS(st)} / ${mx}</td><td class="n">${L.filter(x => x.s === 'perfect' || x.s === 'self_ok').length}</td><td class="n ${L.some(x => x.s === 'withsol' || x.s === 'viewed') ? 'bad' : ''}">${L.filter(x => x.s === 'withsol' || x.s === 'viewed').length}</td><td class="n ${L.some(x => x.p && x.p.w) ? 'bad' : ''}">${L.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0)}</td></tr>`; }).join('') || '<tr><td colspan="7">Эхлээгүй</td></tr>'}</tbody></table></div>`; }).join('')}</section>`;
     h += `<section class="panel"><h2>Бодлого бүрээр</h2><div class="filters"><select id="fbk"><option value="">Бүх дэвтэр</option>${books.map(b => `<option value="${esc(b.id)}" ${fb.book === b.id ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select>
@@ -946,16 +1040,17 @@ const Parent = {
   },
   settingsTab(m) {
     m.innerHTML = `<form class="panel form" id="sf"><h2>Анги ахих дүрэм</h2>
-      <label>Дараагийн дэвтэр нээгдэх хувь (өмнөх дэвтрийн одноос)<input type="number" id="up" min="0" max="100" value="${Data.unlockPct()}"></label><p class="hint">0 гэвэл бүх дэвтэр шууд нээлттэй.</p><button class="btn pri">Хадгалах</button></form>
+      <label>Дараагийн дэвтэр нээгдэх хувь (өмнөх дэвтрийн одноос)<input type="number" id="up" min="0" max="100" value="${Data.unlockPct()}"></label><p class="hint">0 гэвэл бүх дэвтэр шууд нээлттэй.</p>
+      <label>Нэг хүүхэд өдөрт эхлэх шинэ бодлогын дээд тоо<input type="number" id="dl" min="0" max="5000" value="${Data.settings.dayLimit ?? 100}"></label><p class="hint">Бүх дэвтэр, шатар, тоглоом нийлээд. Эхэлсэн бодлогоо дуусгах, алдаагаа засах нь тооцогдохгүй. Шөнийн 12 цагт (Улаанбаатар) шинэчлэгдэнэ. 0 гэвэл хязгааргүй.</p><button class="btn pri">Хадгалах</button></form>
       <form class="panel form" id="uf"><h2>Эцэг эхийн нэвтрэх нэр солих</h2><label>Шинэ нэвтрэх нэр<input type="text" id="un1" minlength="3" required autocapitalize="none" autocomplete="username"></label><p class="err" id="ue"></p><button class="btn pri">Солих</button></form>
       <form class="panel form" id="pf"><h2>Эцэг эхийн нууц үг солих</h2><label>Одоогийн нууц үг<input type="password" id="pp0" required autocomplete="current-password"></label><label>Шинэ нууц үг (10+ тэмдэгт)<input type="password" id="pp1" minlength="10" required autocomplete="new-password"></label><p class="err" id="pe"></p><button class="btn pri">Солих</button></form>
       ${CLOUD ? `<section class="panel form"><h2>🔒 Хамгаалалт</h2>
         <label class="chk"><input type="checkbox" id="fo" ${Data.settings.familyOnly === true ? 'checked' : ''}> Хүүхдүүдийн нэрийг зөвхөн манай төхөөрөмжүүдэд харуулах</label>
         <p class="hint">Асаавал гадны хүн нэрсийг харахгүй, PIN таах ч боломжгүй. Шинэ утас, компьютер дээр та «Эцэг эх» хэсгээр нэг удаа нэвтэрч, дараа нь «Гарах» дарахад хүүхдүүд PIN-ээрээ ордог болно.</p>
         <button type="button" class="btn no" id="fgt">Бусад бүх төхөөрөмжөөс гаргах</button><p class="hint">Утас алдагдвал дарна. Хүүхдүүд дахин нэвтэрнэ, од, явц нь хэвээрээ.</p><p class="err" id="fe"></p></section>` : ''}
-      <section class="panel"><h2>Од, цол</h2><p>Бодлого бүрийн од нь хүндээрээ (★–★★★★★). Нэг дор зөв бол бүтэн од, буруу дарах бүрд 1 од хасагдана (хамгийн багадаа 1). Сэжүүр авбал од 25% хасагдана, бодолтыг харчихаад зөв хариулбал хагас од авна. Зөв бодсоны дараа сэжүүр, бодолт харвал од хасагдахгүй.</p>
+      <section class="panel"><h2>Од, цол</h2><p>Бодлого бүрийн од нь хүндээрээ (★–★★★★★). Нэг дор зөв бол бүтэн од, буруу дарах бүрд 1 од хасагдана (хамгийн багадаа 1). Сэжүүр авбал од 25% хасагдана, бодолтыг харчихаад зөв хариулбал хагас од авна. Зөв бодсоны дараа сэжүүр, бодолт харвал од хасагдахгүй. Алдсан бодлогоо 10 минутын дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).</p>
       <p>Цолууд: ${RANKS.map(r => `${r[2]} ${esc(r[1])} (${r[0]})`).join(', ')}.</p></section>`;
-    $('#sf').onsubmit = async e => { e.preventDefault(); const v = Math.max(0, Math.min(100, +$('#up').value || 0)); await API.adminSetSetting(Admin.token, 'unlockPct', v); Data.settings.unlockPct = v; LS.set('mt_settings_cache', Data.settings); toast('Хадгаллаа.'); };
+    $('#sf').onsubmit = async e => { e.preventDefault(); const v = Math.max(0, Math.min(100, +$('#up').value || 0)); await API.adminSetSetting(Admin.token, 'unlockPct', v); Data.settings.unlockPct = v; const n = Math.max(0, Math.min(5000, Math.floor(+$('#dl').value) || 0)); await API.adminSetSetting(Admin.token, 'dayLimit', n); Data.settings.dayLimit = n; LS.set('mt_settings_cache', Data.settings); toast('Хадгаллаа.'); };
     $('#uf').onsubmit = async e => { e.preventDefault(); try { await API.adminSetUser(Admin.token, $('#un1').value); toast('Нэвтрэх нэр солигдлоо.'); $('#un1').value = ''; } catch (err) { $('#ue').textContent = errText(err); } };
     $('#pf').onsubmit = async e => { e.preventDefault(); $('#pe').textContent = ''; try { const r = await API.adminSetPass(Admin.token, $('#pp1').value, $('#pp0').value); if (r && r.error) throw r; toast('Нууц үг солигдлоо.'); $('#pp0').value = $('#pp1').value = ''; } catch (err) { $('#pe').textContent = errText(err); } };
     if (!CLOUD) return;
