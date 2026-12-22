@@ -50,7 +50,6 @@
 .lt-par{margin-top:28px;background:#fff;color:var(--in)}.lt-par summary{color:var(--in);min-height:48px}.lt-par h2{font-size:17px;margin:14px 0 4px}.lt-par ul{padding-left:20px;margin:4px 0 12px}.lt-par b{color:inherit}.lt-par a{color:#1d4fc2}
 .lt-fin{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 20px 40px;gap:6px}.lt-stk{font-size:130px;line-height:1.2;background:#fff;border-radius:50%;width:210px;height:210px;display:grid;place-items:center;border:8px solid #ffd54a}.lt-fin h2{font-size:34px;margin:14px 0 0}.lt-fin p{font-size:19px;font-weight:800;margin:0}
 .lt-go{background:#d6407f;color:#fff;border-radius:30px;padding:16px 30px;font-weight:900;font-size:19px;text-decoration:none}
-.lt-entry{display:flex;align-items:center;gap:14px;margin:18px 0 0;padding:14px 18px;border-radius:24px;background:#fff;border:3px solid #ffd54a;color:#17203d;text-decoration:none;font-weight:900;font-size:19px}.lt-entry span{font-size:36px}.lt-entry small{display:block;font-size:14px;color:#5a648a}
 @media(max-height:620px){.lt-task{gap:12px}.lt-opt{min-height:88px}}
 
 .lt-op{font-weight:900;line-height:1.15}
@@ -74,7 +73,7 @@
 .lt-bal:not(:only-of-type){width:min(56vw,210px)!important}
 @media(max-height:700px){.lt-stage>.lt-big{width:min(54vw,34vh)!important}.lt-sud{--h:12.5vh;grid-template-columns:repeat(var(--n,3),min(19vw,var(--h)));grid-auto-rows:min(19vw,var(--h));font-size:min(11vw,7.5vh)}.lt-opt{min-height:96px}.lt-task{padding-bottom:88px;gap:14px}}
 .lt-plus{position:fixed;left:0;right:0;bottom:96px;text-align:center;font-size:44px;line-height:1;pointer-events:none}.lt-got{font-size:34px!important;color:#b56a00}
-.lt-entry span{flex:none}.lt-map .lb{color:var(--in)}
+.lt-map .lb{color:var(--in)}
 .lt-lv{text-align:center;font-size:40px;line-height:1;margin:26px 0 12px}
 .lt-cnt{display:inline-block;max-width:6.6em;font-size:1em;line-height:1.25;text-align:center;word-break:break-all}.lt-opt:has(.lt-cnt){font-size:clamp(24px,7vw,36px)}
 .lt-wide{width:min(80vw,300px)!important}
