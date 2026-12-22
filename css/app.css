@@ -305,3 +305,4 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .rkup{position:fixed;inset:0;z-index:50;background:rgba(23,32,61,.72);display:grid;place-items:center;padding:20px;overflow:hidden}.rkup>div:first-child{background:#fff;color:#17203d;border-radius:34px;padding:30px 24px 24px;width:min(100%,360px);display:grid;justify-items:center;gap:6px;text-align:center}
 .rkup .rkic{width:150px;height:150px;font-size:86px;border-width:7px}.rkup p{margin:10px 0 0;font-size:18px;font-weight:800;color:#5a648a}.rkup h2{margin:0 0 14px;font-size:30px}.rkup button{border:0;cursor:pointer;background:#22a565;color:#fff;border-radius:34px;width:132px;height:68px;font-size:32px;box-shadow:0 5px 0 #177a49}
 @media(prefers-reduced-motion:no-preference){.rkup .rkic{animation:pop .7s}}
+.lt .rknx{display:none}.wrap>.rkcard{margin:16px 0 0}

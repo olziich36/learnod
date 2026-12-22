@@ -316,7 +316,7 @@ const myTotal = () => Prog.total(Object.keys(Prog.data));
 function rankBar(total) { const r = rankOf(total); return r.next ? `<div class="rkbar" role="img" aria-label="${esc(r.next[1])} цол хүртэл ${fmtS(r.next[0] - total)} од"><i style="width:${(total - r.from) / (r.next[0] - r.from) * 100}%"></i></div>` : ''; }
 function rankCard(total) {
   const r = rankOf(total);
-  return `<section class="rkcard" aria-label="Миний цол"><span class="rkic">${r.icon}</span><div><b>${esc(r.name)}</b>${r.next ? `<div class="rkgo">${rankBar(total)}<span aria-hidden="true">${r.next[2]}</span></div><small>${fmtS(total)} / ${r.next[0]} ⭐</small>` : '<small>Хамгийн дээд цол!</small>'}</div></section>`;
+  return `<section class="rkcard" aria-label="Миний цол"><span class="rkic">${r.icon}</span><div><b>${esc(r.name)}</b>${r.next ? `<div class="rkgo">${rankBar(total)}<span aria-hidden="true">${r.next[2]}</span></div><small>${fmtS(total)} / ${r.next[0]} ⭐<span class="rknx"> · дараагийн цол: ${esc(r.next[1])}</span></small>` : '<small>Хамгийн дээд цол!</small>'}</div></section>`;
 }
 // Энэ төхөөрөмж дээр баяр хүргээгүй шинэ цол байвал дэлгэцээр дүүрэн харуулна. Хаахад л «үзсэн» гэж тэмдэглэнэ.
 function rankParty(then) {
@@ -443,18 +443,18 @@ function contBtn(books) {
 function viewHome() {
   if (littleOnly()) return location.replace('#/little'); // уншдаггүй хүүхэд шууд зурагт тоглоом руугаа орно
   document.documentElement.style.setProperty('--band', '#1d4fc2');
-  const kid = Prog.kid, books = kidBooks(), total = myTotal(), rk = rankOf(total), streak = streakOf(Prog.data);
+  const kid = Prog.kid, books = kidBooks(), total = myTotal(), streak = streakOf(Prog.data);
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
   const nextR = rewards.find(r => total < r.stars);
   const groups = []; books.forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
   app.innerHTML = topBar(`<span class="sync" id="sync"></span><button class="pill" id="cpin" title="PIN солих">🔑 PIN</button><button class="pill" id="out">Гарах</button>`) +
   `<header><div class="wrap khero"><div class="hero-leo" style="width:120px">${LEO}</div><div>
     <h1>Сайн уу, ${esc(kid.name)}!</h1>
-    <div class="bigstar">${STAR}<b>${fmtS(total)}</b><span>од цуглуулсан</span><span class="rank">${rk.icon} ${esc(rk.name)}</span></div>
-    ${rk.next ? `<p style="margin:8px 0 0;color:#dce6ff">Дараагийн цол «${esc(rk.next[1])}» хүртэл ${fmtS(rk.next[0] - total)} од дутуу.</p>${rankBar(total)}` : ''}
+    <div class="bigstar">${STAR}<b>${fmtS(total)}</b><span>од цуглуулсан</span></div>
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    ${rankCard(total)}
     ${contBtn(books)}
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
     <section class="panel lb" id="lb"><h2>🏆 Уралдаан</h2><p class="hint">Ачаалж байна…</p></section>
