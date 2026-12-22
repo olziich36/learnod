@@ -62,7 +62,7 @@ function html(kid, items, max, w, R) {
   const was = (v, has) => has ? `<small>өмнөх 7 хоногт ${v}</small>` : '';
   const hasP = p.n + p.soril > 0;
   const tile = (v, t, s) => `<div class="wk-tile"><b>${v}</b><span>${t}</span>${s}</div>`;
-  const tiles = `<div class="wk-tiles">${tile(total, 'бодлого оролдсон', was(p.n + p.soril, hasP))}${c.n ? tile(pct(c.clean, c.n) + '%', 'нэг дор, тусламжгүй зөв', was(pct(p.clean, p.n) + '%', p.n > 0)) : ''}${tile('+' + R.fmtS(c.stars) + ' ★', 'цуглуулсан од', was('+' + R.fmtS(p.stars), hasP))}${tile(c.fixed, 'алдаагаа зассан', was(p.fixed, hasP))}</div>`;
+  const tiles = `<div class="wk-tiles">${tile(total, 'бодлого оролдсон', was(p.n + p.soril, hasP))}${c.n ? tile(pct(c.clean, c.n) + '%', 'нэг дор, тусламжгүй зөв', was(pct(p.clean, p.n) + '%', p.n > 0)) : ''}${tile('+' + R.fmtT(c.stars) + ' ★', 'цуглуулсан од', was('+' + R.fmtT(p.stars), hasP))}${tile(c.fixed, 'алдаагаа зассан', was(p.fixed, hasP))}</div>`;
   const top = Math.max(1, ...c.days), today = ubDay(R.now()) + 3 - w * 7;
   const chart = `<section><h2>Өдөр бүр оролдсон бодлого</h2><ol class="wk-days">${c.days.map((n, i) => `<li${n ? '' : ' class="z"'} title="${WD[i]}, ${dm(w * 7 - 3 + i)}: ${n} бодлого"><span class="v">${!over && i > today ? '' : n}</span><i style="height:${n ? Math.max(4, n / top * 72) : 2}px"></i><span class="d">${WD[i]}</span></li>`).join('')}</ol></section>`;
   const name = t => `<b>${esc(t.title)}</b> <span class="bk">${esc(t.bm.icon || '')} ${esc(t.bm.title)}</span>`;

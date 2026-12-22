@@ -5,6 +5,7 @@
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => (Math.round(n * 100) / 100).toString().replace('.', ',');
+const fmtT = n => String(Math.floor(n + 1e-6)); // цуглуулсан од: бүхлээр, доош нь
 const seq = n => Array.from({ length: n }, (_, i) => i);
 const clone = x => JSON.parse(JSON.stringify(x));
 const WORLDS = [['math', '🔢', 'Мат', 'Тоо, тооцооны оньсого'], ['sudoku', '🧩', 'Судоку', '4×4-өөс 9×9 хүртэл'], ['logic', '🧠', 'Логик', 'Бод, ажигла, тайл']];
@@ -318,9 +319,9 @@ function map() {
   T = null; const all = book.days.flatMap(d => d.items), got = sum(all, earned), max = maxOf(all);
   const last = book.days.find(d => d.id === st.keep('last')), go = [last, ...book.days].find(d => d && nextOf(d) >= 0);
   app.innerHTML = `<div class="qt q-${st.base}"><header class="q-hero">${top(st.home, 'Нүүр', '<span></span>')}<h1>${esc(book.title)}</h1><p>${st.name ? `Сайн уу, ${esc(st.name)}! ` : ''}${all.filter(it => P(it).ok).length} / ${all.length} даалгавар тайлсан</p>
-    <div class="q-total"><b>${fmt(got)}</b><span>/ ${max} ★</span></div><div class="q-bar" role="img" aria-label="${max} одноос ${fmt(got)}"><i style="width:${got / max * 100}%"></i></div>
+    <div class="q-total"><b>${fmtT(got)}</b><span>/ ${max} ★</span></div><div class="q-bar" role="img" aria-label="${max} одноос ${fmtT(got)}"><i style="width:${got / max * 100}%"></i></div>
     ${go ? `<a class="q-go" href="${link(go, nextOf(go))}">▶ ${esc(go.title)}, ${nextOf(go) + 1}-р даалгавар</a>` : `<p class="q-go">🏆 ${esc(book.end || 'Чи цамхгийг бүтнээр нь авирлаа!')}</p>`}</header>
-    <main>${(book.worlds || WORLDS).map(([w, ic, nm, sub]) => { const D = book.days.filter(d => d.w === w), I = D.flatMap(d => d.items); return `<section class="q-w ${w}"><h2><span aria-hidden="true">${ic}</span>${nm}<small>${sub}</small><b>${fmt(sum(I, earned))} / ${maxOf(I)} ★</b></h2><div class="q-tiles">${D.map(d => { const k = d.items.filter(it => P(it).ok).length; return `<a href="${link(d, Math.max(0, nextOf(d)))}" class="${k === d.items.length ? 'done' : ''}"><span class="ic" aria-hidden="true">${d.icon}</span><b>${esc(d.title)}</b><span class="pips" role="img" aria-label="${d.items.length}-аас ${k} тайлсан">${d.items.map(it => `<i class="${P(it).ok ? 'on' : ''}"></i>`).join('')}</span><small>${fmt(sum(d.items, earned))} / ${maxOf(d.items)} ★</small></a>`; }).join('')}</div></section>`; }).join('')}
+    <main>${(book.worlds || WORLDS).map(([w, ic, nm, sub]) => { const D = book.days.filter(d => d.w === w), I = D.flatMap(d => d.items); return `<section class="q-w ${w}"><h2><span aria-hidden="true">${ic}</span>${nm}<small>${sub}</small><b>${fmtT(sum(I, earned))} / ${maxOf(I)} ★</b></h2><div class="q-tiles">${D.map(d => { const k = d.items.filter(it => P(it).ok).length; return `<a href="${link(d, Math.max(0, nextOf(d)))}" class="${k === d.items.length ? 'done' : ''}"><span class="ic" aria-hidden="true">${d.icon}</span><b>${esc(d.title)}</b><span class="pips" role="img" aria-label="${d.items.length}-аас ${k} тайлсан">${d.items.map(it => `<i class="${P(it).ok ? 'on' : ''}"></i>`).join('')}</span><small>${fmtT(sum(d.items, earned))} / ${maxOf(d.items)} ★</small></a>`; }).join('')}</div></section>`; }).join('')}
     <details class="q-how"><summary>Од яаж авах вэ?</summary><ul><li>Өөрөө тайлбал бүтэн од.</li><li>«${book.checkName || 'Шалгах'}» дарахад алдаа гарвал 1 од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ.</li><li>${esc(book.hintNote || `Сэжүүр авбал 25% хасагдана. Нэг даалгаварт ${MAXH} хүртэл сэжүүр авч болно, хоёр дахь нь нэмж хасахгүй.`)}</li><li>Бодолтыг харвал од тал болно.</li><li>Алдсан даалгавраа 10 минутын дараа алдаагүй дахин тайлбал алдсан одныхоо талыг буцааж авна.</li></ul></details></main></div>`;
   scrollTo(0, 0);
 }
