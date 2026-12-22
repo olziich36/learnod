@@ -43,3 +43,5 @@ body.dt-on{padding-bottom:calc(248px + env(safe-area-inset-bottom))}
 .dt-rings{display:flex;gap:18px}.dt-one{display:grid;justify-items:center;gap:4px;text-align:center}.dt-one>small{font-weight:900}
 .dt-next{border:3px solid var(--sun)}
 .dt-a label{color:var(--sky)}.dt-a input{max-width:200px;font-size:26px;min-height:58px}
+.dt-clock{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:center;width:max-content;margin:12px 0 0 auto;padding:4px 16px;border-radius:999px;background:var(--card);border:2.5px solid var(--sky);font-weight:900;font-size:19px;font-variant-numeric:tabular-nums;box-shadow:0 4px 14px rgba(23,32,61,.14)}
+.dt-clock i{font-style:normal;font-size:15px}.dt-clock i:empty{display:none}.dt-clock.low{border-color:var(--coral);color:var(--coral)}.dt-clock+.dt-dots{margin-top:10px}
