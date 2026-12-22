@@ -728,15 +728,16 @@ async function loadBoard(el, token, meId) {
     if (Prog.kid) await Prog.flush();
     const L = await API.leaderboard(token);
     if (!L || L.length < 2) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Өөр хүүхэд нэмэгдэхээр энд уралдааны самбар гарна.</p>'; return; }
+    const whole = n => Math.floor(n); // самбарт бутархайгүй; доош нь тоймлосноор цолны босгоос түрүүлж харагдахгүй
     const top = Math.max(1, ...L.map(x => x.stars));
     const wk = L.slice().sort((a, b) => b.week - a.week)[0];
     // Эхний 5 нь мөрөөр, бусад нь өгүүлбэрээр. Уншдаггүй хүүхдийн дэлгэцэд (.lt-map) өөрийнх нь мөр үргэлж гарна.
     const mine = x => x.id === meId, little = el.closest('.lt-map'), rest = L.slice(5).filter(x => +x.stars > 0), zero = L.slice(5).filter(x => !(+x.stars > 0));
     const nm = x => `<b>${esc(x.name)}${mine(x) ? ' (чи)' : ''}</b>`;
-    const others = [rest.length ? 'Бусад: ' + rest.map(x => `${L.indexOf(x) + 1}-рт ${nm(x)} ${fmtS(+x.stars)} ★`).join(', ') + '.' : '', zero.length ? zero.map(nm).join(', ') + ' одоогоор од цуглуулаагүй байна.' : ''].filter(Boolean).join(' ');
-    el.innerHTML = `<h2>🏆 Уралдаан</h2>${L.map((x, i) => i > 4 && !(little && mine(x)) ? '' : `<div class="lbrow${mine(x) ? ' me' : ''}"><span class="pos">${MEDAL[i] || (i + 1)}</span>${avatar(x.name, i)}<div class="lbm"><div class="lbt">${nm(x)}<span class="rkc">${rankOf(+x.stars).icon} ${esc(rankOf(+x.stars).name)}</span><span class="hint">${x.solved} бодлого · энэ 7 хоногт +${fmtS(+x.week)} ★</span><span class="lbs">${fmtS(+x.stars)} ★</span></div><div class="mini"><i style="width:${x.stars / top * 100}%"></i></div></div></div>`).join('')}
+    const others = [rest.length ? 'Бусад: ' + rest.map(x => `${L.indexOf(x) + 1}-рт ${nm(x)} ${whole(+x.stars)} ★`).join(', ') + '.' : '', zero.length ? zero.map(nm).join(', ') + ' одоогоор од цуглуулаагүй байна.' : ''].filter(Boolean).join(' ');
+    el.innerHTML = `<h2>🏆 Уралдаан</h2>${L.map((x, i) => i > 4 && !(little && mine(x)) ? '' : `<div class="lbrow${mine(x) ? ' me' : ''}"><span class="pos">${MEDAL[i] || (i + 1)}</span>${avatar(x.name, i)}<div class="lbm"><div class="lbt">${nm(x)}<span class="rkc">${rankOf(+x.stars).icon} ${esc(rankOf(+x.stars).name)}</span><span class="hint">${x.solved} бодлого · энэ 7 хоногт +${whole(+x.week)} ★</span><span class="lbs">${whole(+x.stars)} ★</span></div><div class="mini"><i style="width:${x.stars / top * 100}%"></i></div></div></div>`).join('')}
       ${others ? `<p class="hint lbo">${others}</p>` : ''}
-      ${wk && wk.week > 0 ? `<p class="hint lbo">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${fmtS(+wk.week)} ★)</p>` : ''}`;
+      ${wk && wk.week >= 1 ? `<p class="hint lbo">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${whole(+wk.week)} ★)</p>` : ''}`;
   } catch (e) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Интернэт холбогдохоор харагдана.</p>'; }
 }
 function bookCard(b, books) {
