@@ -377,11 +377,11 @@ function play(d, k) {
   };
   function win() {
     t.over = true; t.sel = null; t.bad = []; t.glow = []; t.draw(); st.keep(it.id, null);
-    const old = P(it).ok, p = { ...P(it) }; if (!old) save(q => { q.ok = Date.now(); q.e = pot(q); });
+    const old = P(it).ok, p = { ...P(it) }; if (!old) save(q => { q.ok = Date.now(); q.e = pot(q); st.gift?.(q, pr.stars); });
     const fix = old && st.mend ? st.mend(it.id, pr.stars, true) : 0;
     const now = P(it), nx = d.items.findIndex((x, j) => !P(x).ok && isOpen(d, j)), all = d.items.every(x => P(x).ok);
     app.querySelector('.q-play').classList.add('won'); tools(); dots(); t.say('');
-    app.querySelector('#qa').innerHTML = `<div class="q-win" role="status"><b>${g.wonMsg ? esc(g.wonMsg()) : 'Тайллаа!'}</b><span>${fix ? `Алдаагаа заслаа! +${fmt(fix)} ★` : old ? 'Энэ даалгаврын одыг өмнө нь авсан.' : `+${fmt(now.e)} ★${now.v ? ' (бодолт харсан тул хагас)' : now.h ? ' (сэжүүр авсан)' : p.w ? ' (алдааны дараа)' : ' бүтэн од!'}`}</span>${all ? `<span>🏅 «${esc(d.title)}» бүрэн дууслаа!</span>` : ''}${pr.why ? `<p>${esc(pr.why)}</p>` : ''}<div class="btns">${nx >= 0 ? `<a class="btn pri" href="${link(d, nx)}">Дараагийнх ›</a>` : ''}<a class="btn${nx >= 0 ? '' : ' pri'}" href="#/${st.base}">${esc(book.back || 'Цамхаг')} руу</a></div></div>`;
+    app.querySelector('#qa').innerHTML = `<div class="q-win" role="status"><b>${g.wonMsg ? esc(g.wonMsg()) : 'Тайллаа!'}</b><span>${fix ? `Алдаагаа заслаа! +${fmt(fix)} ★` : old ? 'Энэ даалгаврын одыг өмнө нь авсан.' : `+${fmt(now.e)} ★${now.v ? ' (бодолт харсан тул хагас)' : now.h ? ' (сэжүүр авсан)' : p.w ? ' (алдааны дараа)' : ' бүтэн од!'}${now.gb ? ' ' + st.giftTxt : ''}`}</span>${all ? `<span>🏅 «${esc(d.title)}» бүрэн дууслаа!</span>` : ''}${pr.why ? `<p>${esc(pr.why)}</p>` : ''}<div class="btns">${nx >= 0 ? `<a class="btn pri" href="${link(d, nx)}">Дараагийнх ›</a>` : ''}<a class="btn${nx >= 0 ? '' : ' pri'}" href="#/${st.base}">${esc(book.back || 'Цамхаг')} руу</a></div></div>`;
     app.querySelector('.q-win .btn').focus({ preventScroll: true }); app.querySelector('.q-win').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     window.Little?.cheer(app.querySelector('.q-play')); if (old) return;
     if (all) window.Praise?.done(); else window.Praise?.ok({ hard: pr.stars >= 3, w: p.w });
@@ -390,9 +390,10 @@ function play(d, k) {
   const dots = () => { app.querySelector('#qd').innerHTML = d.items.map((x, j) => isOpen(d, j) ? `<a href="${link(d, j)}" class="${j === k ? 'cur' : ''}${P(x).ok ? ' on' : ''}" aria-label="${j + 1}-р даалгавар, ${x.pr.stars} од${P(x).ok ? ', тайлсан' : ''}"${j === k ? ' aria-current="step"' : ''}>${P(x).ok ? '✓' : j + 1}<small>${'★'.repeat(x.pr.stars)}</small></a>` : `<span aria-label="${j + 1}-р даалгавар түгжээтэй">🔒<small>${'★'.repeat(x.pr.stars)}</small></span>`).join(''); };
   const seen = st.keep('r-' + d.id);
   app.innerHTML = `<div class="qt q-play ${d.w}">${top('#/' + st.base, `${book.back || 'Цамхаг'} руу буцах`, `<h1><span aria-hidden="true">${d.icon}</span> ${esc(d.title)}</h1><b id="qs"></b>`)}<nav class="q-dots" id="qd" aria-label="Даалгаврууд"></nav>
-    <main><details class="q-rule"${seen ? '' : ' open'}><summary>Дүрэм</summary><p>${esc(d.rule)}</p><p>💡 ${esc(d.tip)}</p></details>${pr.kind === 'det' ? `<p class="q-text">${esc(pr.text)}</p>` : ''}<div id="qb" class="q-board"></div><p id="qm" class="q-msg" role="status" aria-live="polite"></p><div id="qt" class="q-tools"></div><div id="qa"></div></main></div>`;
+    <main><details class="q-rule"${seen ? '' : ' open'}><summary>Дүрэм</summary><p>${esc(d.rule)}</p><p>💡 ${esc(d.tip)}</p></details>${pr.kind === 'det' ? `<p class="q-text">${esc(pr.text)}</p>` : ''}<div id="qb" class="q-board"></div><p id="qm" class="q-msg" role="status" aria-live="polite"></p><div id="qt" class="q-tools"></div><div id="qg"></div><div id="qa"></div></main></div>`;
   st.keep('r-' + d.id, 1); t.hn = () => P(it).hn || 0; t.check = T_.check;
   dots(); tools(); t.draw(); scrollTo(0, 0);
+  st.help?.(app.querySelector('#qg'), it, () => body().scrollIntoView({ block: 'center', behavior: 'smooth' }));
   body().onclick = e => { const b = e.target.closest('button'); if (b && !t.over) g.act(b, e); };
   app.querySelector('#qt').onclick = e => { const b = e.target.closest('button'); if (b) T_[b.dataset.t](); };
   t.key = e => { if (t.over || e.ctrlKey || e.metaKey || e.altKey) { if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !t.over) { e.preventDefault(); T_.undo(); } return; } if (g.key?.(e)) e.preventDefault(); };

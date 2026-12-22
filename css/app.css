@@ -358,3 +358,14 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .exbox[open]{padding-bottom:14px}.exbox .pic svg,.exbox .pic img{max-width:100%;height:auto}.exbox .sol{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0}
 @media(max-width:600px){.fex{padding-left:6px}}
 .dayfull .btn{margin:4px 2px}
+/* «Гацлаа»: төстэй бодлогын алхамтай заавар */
+.gzbtn{color:var(--teal);margin-top:6px}.gzbtn .free{margin-left:4px}
+.gz{background:var(--teall);color:var(--ink);border-radius:18px;padding:12px 16px 16px;margin:10px 0}
+.gzh{display:flex;align-items:center;gap:8px}.gzh b{flex:1;font-weight:900;font-size:18px;outline:0}
+.gzh button{font:inherit;font-weight:900;border:0;background:none;color:inherit;width:44px;height:44px;margin-right:-10px;cursor:pointer;border-radius:12px}
+.gz .q{margin:4px 0 10px;font-weight:800}.gz .pic{background:#fff;border-radius:14px;padding:8px}.gz .pic svg{max-width:260px;height:auto}
+.gz ol{margin:0;padding:0;list-style:none;counter-reset:g}.gz li{counter-increment:g;background:var(--card);border-radius:14px;padding:10px 12px 10px 46px;margin:0 0 8px;position:relative}.gz li:last-child{animation:gzin .3s ease-out}
+.gz li::before{content:counter(g);position:absolute;left:10px;top:10px;width:26px;height:26px;border-radius:50%;background:var(--teal);color:var(--card);display:grid;place-items:center;font-weight:900;font-size:15px}
+.gz li p{margin:0}.gz .gza{font-weight:900;font-size:18px;margin:4px 0}.gz .btn{width:100%;margin-top:4px}.gz button:focus-visible,.gzbtn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@keyframes gzin{from{opacity:0;transform:translateY(6px)}}@media(prefers-reduced-motion:reduce){.gz li:last-child{animation:none}}
+.q-play #qg{margin-top:12px}.won #qg{display:none}

@@ -2,6 +2,7 @@
  {
   "id": "eq4",
   "file": "data/eq4.json",
+  "help": 1,
   "color": "#0f5fa8",
   "unit": "төрөл",
   "days": 23,
@@ -35,6 +36,7 @@
  {
   "id": "wb1",
   "file": "data/wb1.json",
+  "help": 1,
   "color": "#1d4fc2",
   "unit": "өдөр",
   "days": 25,
@@ -50,6 +52,7 @@
  {
   "id": "wb2",
   "file": "data/wb2.json",
+  "help": 1,
   "color": "#7a2bb5",
   "unit": "өдөр",
   "days": 25,
@@ -65,6 +68,7 @@
  {
   "id": "wb3",
   "file": "data/wb3.json",
+  "help": 1,
   "color": "#0b6e64",
   "unit": "өдөр",
   "days": 25,
@@ -80,6 +84,7 @@
  {
   "id": "wb4",
   "file": "data/wb4.json",
+  "help": 1,
   "color": "#7b2cbf",
   "unit": "сэдэв",
   "days": 7,

@@ -52,8 +52,11 @@ function analyze(items, max, w, R) {
   const books = [...new Set(cur.T.map(x => x.bm))].map(bm => { const T = cur.T.filter(x => x.bm === bm); return { bm, n: T.length, clean: T.filter(x => !x.slip).length }; }).sort((a, b) => b.n - a.n);
   const C = new Map(); cur.T.forEach(x => { const k = catOf(x), c = C.get(k) || { name: k, all: 0, n: 0, multi: 0, fixed: 0 }; c.all++; if (isWrong(x.p)) { c.n++; if (again(x)) c.multi++; if (x.p.r) c.fixed++; } C.set(k, c); });
   const cats = [...C.values()].filter(c => c.n).sort((a, b) => b.n - a.n || b.fixed - a.fixed), oldFixed = L.filter(x => isWrong(x.p) && inW(x.p.r, w) && weekOf(x.at) < w).length;
+  // «Гацлаа» товч: нээсэн тоо, бодлого, сэдэв. Зөвхөн заавар үзээд бодож эхлээгүй бодлого ч орно.
+  const K = items.map(x => ({ x, n: (x.p.gk || []).filter(t => inW(t, w)).length })).filter(k => k.n), kt = new Map(); K.forEach(({ x }) => { const t = strip(x.d.title); kt.set(t, (kt.get(t) || 0) + 1); });
+  const stuck = { times: sum(K, k => k.n), n: K.length, ok: K.filter(k => k.x.p.ok).length, topics: [...kt].sort((a, b) => b[1] - a[1]) };
   const first = Math.min(...L.map(x => x.at), ...M.map(x => x.at));
-  return { w, cur, prev, up, help, good, fixed, books, topics, cats, oldFixed, rate, oldRate, open: L.filter(x => R.needFix(x.p) && weekOf(x.at) <= w).length, first: isFinite(first) ? weekOf(first) : null };
+  return { w, cur, prev, up, help, good, fixed, books, topics, cats, oldFixed, stuck, rate, oldRate, open: L.filter(x => R.needFix(x.p) && weekOf(x.at) <= w).length, first: isFinite(first) ? weekOf(first) : null };
 }
 
 function advice(a, R, over) {
@@ -66,6 +69,9 @@ function advice(a, R, over) {
   if (!out.length) out.push('Одоогийн хэмнэлээрээ үргэлжлүүлээрэй. Хүссэн бол арай өндөр одтой бодлого сонгуулж үзээрэй.');
   return out.slice(0, 3);
 }
+
+// Тусламж хүссэнийг алдаа биш, сайн зуршил гэж харуулна
+const stuckHtml = s => s.n ? `<section class="wk-gz"><h2>🆘 «Гацлаа» товч</h2><p><b>${s.times}</b> удаа дарж, <b>${s.n}</b> бодлогын төстэй зааврыг үзсэн. Үүнээс <b>${s.ok}</b>-ийг нь бодож дууссан.</p><p>Тусламж хүссэн сэдэв: ${s.topics.slice(0, 5).map(([t, n]) => `${esc(t)} (${n})`).join(', ')}${s.topics.length > 5 ? ` болон өөр ${s.topics.length - 5}` : ''}.</p></section>` : '';
 
 function mistakes(a, hasP) {
   const c = a.cur, M = c.miss, n = M.length; if (!c.n) return '';
@@ -92,7 +98,7 @@ function listHtml(a, cat, max, R) {
     <p class="hint">Зөв хариу, бодолт харагдана. Хүүхэд дахин бодохоосоо өмнө эндээс харвал засвар нь үр дүнгүй болно.</p>
     <div class="wk-chips">${chip('', 'Бүгд', a.cur.miss.length)}${nm ? chip('multi', 'Давтан алдсан', nm) : ''}${a.cats.map((c, i) => chip(i, c.name, c.n)).join('')}</div>
     ${L.slice(0, max).map(x => `<article class="wk-p"><div class="ih"><span class="badge ${x.p.r ? 'fixed' : 'trying'}">${x.p.r ? '✓ Зассан' : x.p.ok ? 'Засаагүй' : 'Дуусаагүй'}</span><b>${esc(strip(x.d.title))}</b><span class="hint">${esc(x.bm.title)} · №${x.k + 1} · ${R.fmtTime(x.at)}</span></div>
-      <p class="hint">${[x.p.w ? `${x.p.w} удаа буруу хариулсан` : '', x.p.self === 0 ? 'өөрөө буруу гэж тэмдэглэсэн' : '', x.p.h ? 'сэжүүр авсан' : '', x.p.v && x.p.self == null ? 'бодолт харсан' : '', x.p.r ? `${R.fmtTime(x.p.r)}-д зассан` : ''].filter(Boolean).join(', ')}</p>${R.problem(x)}</article>`).join('')}
+      <p class="hint">${[x.p.w ? `${x.p.w} удаа буруу хариулсан` : '', x.p.self === 0 ? 'өөрөө буруу гэж тэмдэглэсэн' : '', x.p.h ? 'сэжүүр авсан' : '', x.p.gk ? `«Гацлаа» ${x.p.gk.length} удаа дарсан` : '', x.p.v && x.p.self == null ? 'бодолт харсан' : '', x.p.r ? `${R.fmtTime(x.p.r)}-д зассан` : ''].filter(Boolean).join(', ')}</p>${R.problem(x)}</article>`).join('')}
     ${L.length > max ? `<button class="btn" data-more>Дараагийн ${Math.min(20, L.length - max)}-г харах (нийт ${L.length})</button>` : ''}</section>`;
 }
 
@@ -100,7 +106,7 @@ function html(kid, items, max, w, R) {
   const cw = weekOf(R.now()), a = analyze(items, max, w, R), c = a.cur, p = a.prev, total = c.n + c.soril, over = w < cw;
   const nav = `<div class="wk-nav"><button class="btn sm" data-wk="${w - 1}" aria-label="Өмнөх долоо хоног" ${a.first != null && w > a.first ? '' : 'disabled'}>‹</button><b>${range(w)}</b><button class="btn sm" data-wk="${w + 1}" aria-label="Дараагийн долоо хоног" ${over ? '' : 'disabled'}>›</button></div>`;
   const head = `<div class="wk-head"><div><small>Долоо хоногийн тайлан${over ? '' : ' · үргэлжилж байна'}</small><h1>${esc(kid)}</h1></div>${nav}</div>`;
-  if (!total && !c.fixed) return `<article class="wk">${head}<p class="wk-none">Энэ долоо хоногт бодлого бодоогүй байна.${a.first != null && w > a.first ? ' Өмнөх долоо хоногийг ‹ товчоор үзнэ үү.' : ''}</p></article>`;
+  if (!total && !c.fixed && !a.stuck.n) return `<article class="wk">${head}<p class="wk-none">Энэ долоо хоногт бодлого бодоогүй байна.${a.first != null && w > a.first ? ' Өмнөх долоо хоногийг ‹ товчоор үзнэ үү.' : ''}</p></article>`;
   const was = (v, has) => has ? `<small>өмнөх 7 хоногт ${v}</small>` : '';
   const hasP = p.n + p.soril > 0;
   const tile = (v, t, s) => `<div class="wk-tile"><b>${v}</b><span>${t}</span>${s}</div>`;
@@ -121,7 +127,7 @@ function html(kid, items, max, w, R) {
   return `<article class="wk">${head}${tiles}
     <div class="wk-2"><section class="up"><h2>🌱 Юунд ахисан, сайн байна</h2>${plus.length ? `<ul>${plus.map(x => `<li><em>${x[0]}</em>${x[1]}<p>${x[2]}</p></li>`).join('')}</ul>` : `<p>${few || 'Энэ долоо хоногт онцгойрон ахисан сэдэв алга.'}</p>`}${w === a.first ? '<p class="hint">Анхны долоо хоног тул ахицыг дараагийн долоо хоногоос харьцуулна.</p>' : ''}</section>
     <section class="hlp"><h2>🤝 Юун дээр тусламж хэрэгтэй</h2>${minus.length ? `<ul>${minus.map(x => `<li>${x[0]}<p>${x[1]}</p>${x[2] ? `<p class="tip">💡 ${esc(x[2])}</p>` : ''}</li>`).join('')}</ul>` : `<p>${few || 'Тусгайлан анхаарах сэдэв алга.'}</p>`}</section></div>
-    ${mistakes(a, p.n > 0)}
+    ${mistakes(a, p.n > 0)}${stuckHtml(a.stuck)}
     <section class="todo"><h2>Ирэх өдрүүдэд юу хийх вэ</h2><ol>${advice(a, R, over).map(t => `<li>${esc(t)}</li>`).join('')}</ol></section>
     <div class="wk-2">${chart}<section><h2>Юу бодсон</h2><table class="wk-bk"><thead><tr><th>Дэвтэр</th><th>Бодлого</th><th>Нэг дор зөв</th></tr></thead><tbody>${books.map(b => `<tr><td>${esc(b.bm.icon || '')} ${esc(b.bm.title)}</td><td>${b.n}</td><td>${pct(b.clean, b.n)}%</td></tr>`).join('')}${a.books.length > 5 ? `<tr><td>Бусад</td><td>${sum(a.books.slice(5), b => b.n)}</td><td>${pct(sum(a.books.slice(5), b => b.clean), sum(a.books.slice(5), b => b.n))}%</td></tr>` : ''}${c.soril ? `<tr><td>∞ Сорил</td><td>${c.soril}</td><td>–</td></tr>` : ''}</tbody></table></section></div>
     <p class="hint wk-foot">Зассан: алдсан бодлогоо дараа нь алдаагүй дахин бодсон. «Нэг дор зөв» гэдэг нь алдаагүй, сэжүүр, бодолт хараагүй бодсоныг хэлнэ. Долоо хоног Даваа гарагт эхэлнэ.</p></article>`;
