@@ -27,6 +27,7 @@
 .wk-bk{width:100%;border-collapse:collapse;font-size:14px}
 .wk-bk th{font-size:12px;color:var(--mute);text-align:left}.wk-bk td,.wk-bk th{padding:4px 0;border-bottom:1px solid #edf1fc}
 .wk-bk td+td,.wk-bk th+th{text-align:right;padding-left:10px;font-variant-numeric:tabular-nums}
+.wk-gz{border:1px solid #cdebe6;border-radius:14px;padding:14px;margin:14px 0}
 .wk-ms{border:1px solid #e3e9fb;border-radius:14px;padding:14px;margin:14px 0}
 .wk-ms>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:18px;align-items:start}
 .wk section p.big{font-size:17px;font-weight:800}.wk-ms .big b{font-size:24px}

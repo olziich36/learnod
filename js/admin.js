@@ -45,7 +45,7 @@ function spent(rows, today) {
     const d = r.data || {};
     if (r.book === 'ztime') { const m = /^(\d{4})(\d\d)(\d\d)-/.exec(r.item); if (m) { const k = Math.floor(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5); real[k] = (real[k] || 0) + (+d.t || 0); } continue; }
     for (const k of ['s', 'f', 'ok', 'h', 'v', 'r', 'rt', 'u']) if (typeof d[k] === 'number') T.push(d[k]);
-    for (const k of ['at', 'xv', 'th']) if (Array.isArray(d[k])) T.push(...d[k].filter(x => typeof x === 'number'));
+    for (const k of ['at', 'xv', 'th', 'gk']) if (Array.isArray(d[k])) T.push(...d[k].filter(x => typeof x === 'number'));
   }
   const est = {}; T.sort((a, b) => a - b);
   T.forEach((t, i) => { const g = i ? t - T[i - 1] : Infinity, k = ubDay(t); est[k] = (est[k] || 0) + (g <= GAP && ubDay(T[i - 1]) === k ? g : 6e4); });
