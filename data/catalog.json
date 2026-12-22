@@ -165,5 +165,22 @@
   "sub": "7–8-р анги · 5 сэдэв · ★★★–★★★★",
   "group": "🧠 IQ",
   "order": 33
+ },
+ {
+  "id": "chess",
+  "file": "data/chess.json",
+  "color": "#3d5a96",
+  "unit": "хичээл",
+  "days": 40,
+  "count": 200,
+  "maxStars": 500,
+  "title": "Шатар",
+  "after": null,
+  "play": "chess",
+  "all": true,
+  "icon": "♞",
+  "sub": "Бүх хүүхдэд · 40 хичээл · хөнгөнөөс хүнд рүү",
+  "group": "♞ Шатар",
+  "order": 0.5
  }
 ]
