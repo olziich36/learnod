@@ -192,10 +192,10 @@ const Data = {
     return (this.books[id] = b);
   },
   unlockPct() { const v = this.settings.unlockPct; return v == null ? 70 : +v; },
-  // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) 450 байсан.
+  // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) FREE.
   // Админ тухайн хүүхдэд тусад нь тоо тавьсан бол тэр нь үйлчилнэ.
   baseLimit(kid = Prog.kid) { return +(kid?.day_limit ?? this.settings.dayLimit ?? 100); },
-  dayLimit(kid) { const n = this.baseLimit(kid); return n && ubDay(now()) === FIRST_DAY ? Math.max(n, 450) : n; }
+  dayLimit(kid) { const n = this.baseLimit(kid); return n && ubDay(now()) === FIRST_DAY ? Math.max(n, FREE) : n; }
 };
 function summarize(b) {
   let count = b.count || 0, maxStars = b.maxStars || 0;
@@ -233,7 +233,7 @@ const began = d => !!(d && (d.ok || d.w || d.h || d.v || d.pk));
 // s: анх оролдсон цаг. Хуучин бичлэгт байхгүй тул бусад цагаас нь тооцно.
 const startOf = d => { if (d.s) return d.s; const L = [d.ok, d.h, d.v, (d.at || [])[0]].filter(Boolean); return L.length ? Math.min(...L) : d.f || d.u || 0; };
 // Хүүхэд бүрийн эхний FREE бодлого өдрийн хязгааргүй, түүнээс хойш өдөрт dayLimit.
-const FREE = 450;
+const FREE = 500;
 function allUsed(all) { let n = 0; for (const b in all) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
 const freeLeft = () => Math.max(0, FREE - allUsed(Prog.data));
 const overUsed = () => Math.min(dayUsed(Prog.data), Math.max(0, allUsed(Prog.data) - FREE)); // өнөөдөр чөлөөт тооноос цааш эхэлсэн нь
@@ -242,7 +242,8 @@ function dayUsed(all) {
   for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
   return n;
 }
-const dayLeft = () => { const n = Data.dayLimit(); return n ? Math.max(ubDay(now()) === FIRST_DAY ? n - dayUsed(Prog.data) : 0, freeLeft() || Math.max(0, n - overUsed())) : Infinity; };
+// Эхний өдөр нийт n (FREE): чөлөөт бодлогоо дуусгасан хүүхдэд дахин n нэмж өгөхгүй.
+const dayLeft = () => { const n = Data.dayLimit(), first = ubDay(now()) === FIRST_DAY; return n ? Math.max(0, first ? n - dayUsed(Prog.data) : 0, freeLeft() || (first ? 0 : n - overUsed())) : Infinity; };
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
 const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
 const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй, эсвэл Зугааны буланд тоглоорой!`;
@@ -274,7 +275,7 @@ const rules = (id, whole) => ({ limitNote: () => { const n = Data.baseLimit(); r
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
   kid: null, token: null, data: {}, q: {}, timer: null, state: 'ok', synced: false,
-  init(kid, token) { this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
+  init(kid, token) { Spent.acc = 0; this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
     const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0, shut = !FunDay.open(); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
@@ -311,9 +312,21 @@ const Prog = {
       if (Object.keys(this.q).length) this.flush();
     } catch (e) {
       this.setState('off');
-      if (e.code === 'NO_SESSION') { toast('Дахин нэвтэрнэ үү.'); }
+      if (e.code === 'NO_SESSION') return this.signedOut();
       clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 20000);
     }
+  },
+  // Админ гаргасан бол нээлттэй хуудас өөрөө нэвтрэх хэсэг рүү шилжинэ. Илгээгээгүй явц (mt_q_) энэ төхөөрөмжид үлдэж, дахин ороход илгээгдэнэ.
+  signedOut() {
+    clearTimeout(this.timer); const mine = Session.get()?.token === this.token; this.token = null;
+    if (mine) Session.clear(); // өөр цонхонд шинээр нэвтэрсэн бол түүнийг нь хөндөхгүй
+    toast('Нэвтрэлт дууссан байна. PIN-ээрээ дахин орно уу, бодсон бодлого чинь хадгалагдсан.', 5000);
+    setTimeout(() => { history.replaceState(null, '', location.pathname + '#/'); location.reload(); }, 2500);
+  },
+  // Бодлого бодоогүй сууж байсан ч минут тутам шалгана
+  async alive() {
+    if (!this.token || !this.kid || document.hidden || !navigator.onLine) return;
+    const t = this.token; try { await API.me(t); } catch (e) { if (e.code === 'NO_SESSION' && this.token === t) this.signedOut(); }
   },
   setState(s) { this.state = s; const el = $('#sync'); if (el) el.textContent = s === 'ok' ? '' : 'Офлайн: дараа хадгална'; },
   bookStars(b) { let s = 0; for (const i in this.data[b] || {}) s += earned(this.data[b][i]); return s; },
@@ -321,6 +334,27 @@ const Prog = {
   total(books) { return books.reduce((s, b) => s + this.bookStars(b), 0); }
 };
 window.addEventListener('online', () => Prog.flush());
+setInterval(() => Prog.alive(), 6e4);
+// Зарцуулсан цаг: хуудас ил, сүүлийн 5 минутад дэлгэц, гар хөдөлсөн үед л тоолно (цаасан дээр бодох хугацаа багтана).
+// Явцын хамт "ztime" дэвтэрт өдөр, төхөөрөмж тус бүр нэг мөрөөр хадгална: {t: мс}. Од, бодлогын тоонд орохгүй.
+const Spent = {
+  BOOK: 'ztime', IDLE: 5 * 6e4, last: Date.now(), tick: Date.now(), acc: 0,
+  id() { let v = LS.get('mt_tid', ''); if (!v) LS.set('mt_tid', v = Math.random().toString(36).slice(2, 8)); return v; },
+  step() {
+    const t = Date.now(), d = t - this.tick; this.tick = t;
+    if (!document.hidden && Prog.token && Prog.kid && !/^#\/(parent|fun)/.test(location.hash) && d > 0 && t - this.last < this.IDLE) this.acc += Math.min(d, 3e4);
+    if (this.acc >= 6e4) this.save();
+  },
+  save() {
+    if (this.acc < 5000 || !Prog.token || !Prog.kid) return;
+    const k = new Date(ubDay(now()) * 864e5).toISOString().slice(0, 10).replace(/-/g, '') + '-' + this.id();
+    const had = Math.max(Prog.get(this.BOOK, k)?.t || 0, LS.get('mt_p_' + Prog.kid.id, {})[this.BOOK]?.[k]?.t || 0);
+    Prog.set(this.BOOK, k, { t: had + Math.round(this.acc) }); this.acc = 0;
+  }
+};
+['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart'].forEach(e => window.addEventListener(e, () => { Spent.last = Date.now(); }, { passive: true, capture: true }));
+setInterval(() => Spent.step(), 15e3);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Spent.step(); Spent.save(); } else { Spent.tick = Spent.last = Date.now(); } });
 const earned = d => (d && d.ok ? (d.e || 0) : 0);
 // Од: нэг дор зөв = бүтэн; буруу бүрд −1 (хамгийн багадаа 1); бодолт харсан бол хагас.
 const calcE = (stars, p) => { const base = Math.max(1, stars - (p.w || 0)); return p.v ? base / 2 : p.h ? base * 0.75 : base; };
@@ -647,7 +681,7 @@ function pinChange() {
 // "with": өөр дэвтэртэй хамт нээгддэг хэсэг, тусад нь оноохгүй
 const hasBook = (k, b) => [b.id, b.with].some(x => x && (k.books || []).includes(x));
 function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || hasBook(k, b)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
-async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
+async function logout() { Spent.save(); await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
@@ -667,7 +701,7 @@ function rulesList() {
 const rulesHtml = () => `<details class="rules" id="rules"><summary>📜 Дүрэм</summary>${rulesList()}</details>`;
 // Мэдэгдэл: хүүхэд бүрд нэг удаа, эцэг эх хязгаарыг өөрчилбөл дахин нэг удаа гарна.
 function rulesPop(then) {
-  const key = 'mt_rules_' + Prog.kid.id, v = 'v1:' + Data.baseLimit();
+  const key = 'mt_rules_' + Prog.kid.id, v = 'v2:' + Data.baseLimit();
   if (LS.get(key, '') === v || $('.rkup')) return false;
   $('.rulepop')?.remove();
   const el = document.createElement('div'); el.className = 'rulepop';
@@ -736,10 +770,16 @@ async function loadBoard(el, token, meId) {
     if (Prog.kid) await Prog.flush();
     const L = await API.leaderboard(token);
     if (!L || L.length < 2) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Өөр хүүхэд нэмэгдэхээр энд уралдааны самбар гарна.</p>'; return; }
+    const whole = n => Math.floor(n); // самбарт бутархайгүй; доош нь тоймлосноор цолны босгоос түрүүлж харагдахгүй
     const top = Math.max(1, ...L.map(x => x.stars));
     const wk = L.slice().sort((a, b) => b.week - a.week)[0];
-    el.innerHTML = `<h2>🏆 Уралдаан</h2>${L.map((x, i) => `<div class="lbrow${x.id === meId ? ' me' : ''}"><span class="pos">${MEDAL[i] || (i + 1)}</span>${avatar(x.name, i)}<div class="lbm"><b>${esc(x.name)}${x.id === meId ? ' (чи)' : ''}</b><span class="rkc">${rankOf(+x.stars).icon} ${esc(rankOf(+x.stars).name)}</span><div class="mini"><i style="width:${x.stars / top * 100}%"></i></div><span class="hint">${x.solved} бодлого · энэ 7 хоногт +${fmtS(+x.week)} ★</span></div><span class="lbs">${fmtS(+x.stars)} ★</span></div>`).join('')}
-      ${wk && wk.week > 0 ? `<p class="hint" style="margin:10px 0 0">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${fmtS(+wk.week)} ★)</p>` : ''}`;
+    // Эхний 5 нь мөрөөр, бусад нь өгүүлбэрээр. Уншдаггүй хүүхдийн дэлгэцэд (.lt-map) өөрийнх нь мөр үргэлж гарна.
+    const mine = x => x.id === meId, little = el.closest('.lt-map'), rest = L.slice(5).filter(x => +x.stars > 0), zero = L.slice(5).filter(x => !(+x.stars > 0));
+    const nm = x => `<b>${esc(x.name)}${mine(x) ? ' (чи)' : ''}</b>`;
+    const others = [rest.length ? 'Бусад: ' + rest.map(x => `${L.indexOf(x) + 1}-рт ${nm(x)} ${whole(+x.stars)} ★`).join(', ') + '.' : '', zero.length ? zero.map(nm).join(', ') + ' одоогоор од цуглуулаагүй байна.' : ''].filter(Boolean).join(' ');
+    el.innerHTML = `<h2>🏆 Уралдаан</h2>${L.map((x, i) => i > 4 && !(little && mine(x)) ? '' : `<div class="lbrow${mine(x) ? ' me' : ''}"><span class="pos">${MEDAL[i] || (i + 1)}</span>${avatar(x.name, i)}<div class="lbm"><div class="lbt">${nm(x)}<span class="rkc">${rankOf(+x.stars).icon} ${esc(rankOf(+x.stars).name)}</span><span class="hint">${x.solved} бодлого · энэ 7 хоногт +${whole(+x.week)} ★</span><span class="lbs">${whole(+x.stars)} ★</span></div><div class="mini"><i style="width:${x.stars / top * 100}%"></i></div></div></div>`).join('')}
+      ${others ? `<p class="hint lbo">${others}</p>` : ''}
+      ${wk && wk.week >= 1 ? `<p class="hint lbo">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${whole(+wk.week)} ★)</p>` : ''}`;
   } catch (e) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Интернэт холбогдохоор харагдана.</p>'; }
 }
 function bookCard(b, books) {

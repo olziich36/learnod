@@ -1,7 +1,7 @@
 /* Админы панел: Самбар, бүртгэлийн нэмэлт удирдлага, нөөц ба үйлдлийн түүх. Эрхийг сервер дээр (_need_admin) шалгана. */
 'use strict';
 (() => {
-const { API, Admin, Data, esc, toast, route, fmtS, fmtN, fmtTime, avatar, loadBoard, errText, CLOUD, now } = window.MT;
+const { API, Admin, Data, esc, toast, route, fmtS, fmtN, fmtTime, avatar, loadBoard, errText, CLOUD, now, ubDay } = window.MT;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const when = t => t ? fmtTime(t) : '—';
 const FIELDS = { name: 'нэр', books: 'дэвтэр', rewards: 'шагнал', role: 'төрөл', day_limit: 'өдрийн хязгаар', in_race: 'уралдаан' };
@@ -26,25 +26,96 @@ const logHtml = L => L.length ? `<ul class="alog">${L.map(x => { const [i, t] = 
 const twice = (b, ask, run) => { const t = b.textContent; let arm = 0; b.onclick = async () => { if (!arm) { arm = setTimeout(() => { arm = 0; b.textContent = t; }, 6000); b.textContent = ask; return; } clearTimeout(arm); arm = 0; b.textContent = t; b.disabled = true; try { await run(); } finally { b.disabled = false; } }; };
 const KIND = { auto: 'Өдөр тутмын', manual: 'Гараар авсан', before: 'Өөрчлөлтийн өмнөх', file: 'Файлаас оруулсан' };
 
+// Нээлттэй хуудас минут тутам (Prog.alive) сервертэй холбогдож last_seen_at-ийг шинэчилдэг: 3 минутаас шинэ бол одоо сайтад байна.
+const ONLINE = 3 * 6e4;
+let off = 0; // серверийн цаг − энэ төхөөрөмжийн цаг
+const clock = () => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(r => { const d = Date.parse(r.headers.get('date')) + (+r.headers.get('age') || 0) * 1000; if (d) off = d - Date.now(); }).catch(() => {});
+const ago = ms => { const n = Math.max(1, Math.round(ms / 6e4)); return n < 60 ? `${n} минутын өмнө` : n < 1440 ? `${Math.floor(n / 60)} цагийн өмнө` : `${Math.floor(n / 1440)} хоногийн өмнө`; };
+function presence(k) {
+  const ms = k.last_seen_at ? Math.max(0, Date.now() + off - new Date(k.last_seen_at)) : Infinity;
+  if (k.active === false) return { c: 'off', t: 'Бүртгэл хаалттай', o: 3, ms };
+  if (!+k.devices) return { c: 'out', t: 'Нэвтрээгүй' + (ms < Infinity ? `, сүүлд ${ago(ms)}` : ''), o: 2, ms };
+  return ms < ONLINE ? { c: 'on', t: 'Одоо сайтад байна', o: 0, ms } : { c: 'in', t: 'Нэвтэрсэн' + (ms < Infinity ? `, сүүлд ${ago(ms)}` : ''), o: 1, ms };
+}
+// Зарцуулсан цаг. Хэмжсэн цаг (ztime) байхгүй өдрийг хариулсан цагуудаас ойролцоогоор тооцно: 5 минутаас богино завсрыг нийлүүлнэ.
+const EXACT = ubDay(Date.UTC(2026, 11, 23)), GAP = 5 * 6e4;
+function spent(rows, today) {
+  const real = {}, T = [];
+  for (const r of rows || []) {
+    const d = r.data || {};
+    if (r.book === 'ztime') { const m = /^(\d{4})(\d\d)(\d\d)-/.exec(r.item); if (m) { const k = Math.floor(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5); real[k] = (real[k] || 0) + (+d.t || 0); } continue; }
+    for (const k of ['s', 'f', 'ok', 'h', 'v', 'r', 'rt', 'u']) if (typeof d[k] === 'number') T.push(d[k]);
+    for (const k of ['at', 'xv', 'th']) if (Array.isArray(d[k])) T.push(...d[k].filter(x => typeof x === 'number'));
+  }
+  const est = {}; T.sort((a, b) => a - b);
+  T.forEach((t, i) => { const g = i ? t - T[i - 1] : Infinity, k = ubDay(t); est[k] = (est[k] || 0) + (g <= GAP && ubDay(T[i - 1]) === k ? g : 6e4); });
+  const days = Array.from({ length: 7 }, (_, i) => { const k = today - 6 + i; return Math.min(864e5, Math.max(real[k] || 0, est[k] || 0)); });
+  return { today: days[6], week: days.reduce((a, b) => a + b, 0), days };
+}
+const dur = ms => { const n = Math.round(ms / 6e4); return !n ? '—' : n < 60 ? `${n} мин` : `${Math.floor(n / 60)} ц${n % 60 ? ` ${n % 60} мин` : ''}`; };
+const names = L => L.map(k => `<b>${esc(k.name)}</b>`).join(', ');
+
 const UI = {
+  // Хэн идэвхтэй, нэр нуухыг асааж болох эсэх. 30 секунд тутам өөрөө шинэчлэгдэнэ.
+  live(el, kids, isParent) {
+    const L = kids.map((k, i) => ({ k, i, p: presence(k) })).sort((a, b) => a.p.o - b.p.o || a.p.ms - b.p.ms), n = c => L.filter(x => x.p.c === c).length;
+    const out = L.filter(x => x.p.c === 'out').map(x => x.k), ko = out.filter(k => !isParent(k)), po = out.filter(isParent), hide = Data.settings.familyOnly === true;
+    const who = [ko.length ? `Хүүхэд: ${names(ko)}.` : '', po.length ? `Эцэг эх: ${names(po)}.` : ''].filter(Boolean).join(' ');
+    el.innerHTML = `<section class="panel"><h2>Хэн идэвхтэй байна</h2><p class="hint">🟢 ${n('on')} одоо сайтад · 🔵 ${n('in')} нэвтэрсэн · ⚪ ${n('out')} нэвтрээгүй. Өөрөө шинэчлэгдэнэ.</p>
+        ${L.map(({ k, i, p }) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)} <span class="pres ${p.c}">${p.t}</span><small>өнөөдөр ${+k.today || 0} бодлого · нийт ${+k.solved || 0} · ${fmtS(+k.stars || 0)} ★${+k.devices > 1 ? ` · ${+k.devices} нэвтрэлт` : ''}</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
+        <p class="abtns"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>
+      <section class="panel"><h2>👁️ Нэр нуух: ${hide ? 'асаалттай' : 'унтраалттай'}</h2>
+        <p>${hide ? 'Гадны хүн нэрсийг харахгүй.' + (out.length ? ` Нэвтрээгүй байна. ${who} Танигдаагүй төхөөрөмжөөс орох бол нэр нуухыг түр унтраана.` : ' Бүгд нэвтэрсэн.')
+          : 'Сайт руу орсон хэн ч нэрсийг харна.' + (out.length ? ` Асаахаас өмнө дараах хүмүүс PIN-ээрээ орох хэрэгтэй. ${who}` : ' <b>Бүгд нэвтэрсэн, одоо асааж болно.</b>')}</p>
+        <div class="abtns"><button class="btn ${!hide && !out.length ? 'pri' : ''}" id="ahide">${hide ? 'Түр унтраах' : 'Нэр нуухыг асаах'}</button></div><p class="err" id="ahe"></p></section>`;
+    const set = async () => { try { await API.adminSetSetting(Admin.token, 'familyOnly', !hide); Data.settings.familyOnly = !hide; toast(hide ? 'Нэр нуухыг унтраалаа.' : 'Нэр нуухыг асаалаа.'); this.live(el, kids, isParent); } catch (err) { $('#ahe').textContent = errText(err); } };
+    if (!hide && !out.length) $('#ahide').onclick = set; else twice($('#ahide'), hide ? 'Нэрс ил болно. Дахин дар' : `${out.length} хүн ороогүй байна. Дахин дар`, set);
+  },
+  async time(el, kids) {
+    const all = await Promise.all(kids.map(k => API.adminProgress(Admin.token, k.id))), today = ubDay(Date.now() + off);
+    if (!el.isConnected) return;
+    const L = kids.map((k, i) => ({ k, i, s: spent(all[i], today) })).sort((a, b) => b.s.today - a.s.today || b.s.week - a.s.week), none = L.filter(x => !x.s.week);
+    const about = d => d < EXACT ? '≈ ' : '', label = d => { const x = new Date(d * 864e5); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
+    const top = Math.max(1, ...L.flatMap(x => x.s.days));
+    el.innerHTML = `<section class="panel"><h2>⏱️ Зарцуулсан цаг</h2>${L.filter(x => x.s.week).map(({ k, i, s }) => `<div class="krow trow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>7 хоногт ${about(today - 6)}${dur(s.week)}</small>
+        <div class="tdays" role="img" aria-label="Өдөр бүр: ${s.days.map((d, n) => `${label(today - 6 + n)} ${dur(d)}`).join(', ')}">${s.days.map((d, n) => `<i style="height:${d ? Math.max(3, d / top * 34) : 1}px" title="${label(today - 6 + n)}: ${dur(d)}"></i>`).join('')}</div></div>
+        <div class="ttoday"><b>${s.today ? about(today) : ''}${dur(s.today)}</b><small>өнөөдөр</small></div></div>`).join('') || '<p>Сүүлийн 7 хоногт идэвх алга.</p>'}
+        ${none.length ? `<p class="hint">7 хоногт цаг зарцуулаагүй: ${names(none.map(x => x.k))}.</p>` : ''}
+        <p class="hint">Хуудас нээлттэй, сүүлийн 5 минутад дэлгэцэд хүрсэн үеийг тоолно.${today - 6 < EXACT ? ' «≈» нь ойролцоо: 12/23-наас өмнөх өдрүүдийг хариулсан цагаас нь тооцсон, бодит цаг арай их байж болно.' : ''}</p></section>`;
+  },
   async home(m, kids) {
     m.innerHTML = '<p class="loading">Ачаалж байна…</p>';
-    const [log, bk] = CLOUD ? await Promise.all([API.adminLog(Admin.token), API.backups(Admin.token)]) : [[], []];
+    const [log, bk, fam] = CLOUD ? await Promise.all([API.adminLog(Admin.token), API.backups(Admin.token), API.adminFamily(Admin.token).catch(() => []), clock()]) : [[], [], []];
     if (!m.isConnected) return;
     const on = kids.filter(k => k.active !== false), sum = f => on.reduce((a, k) => a + (+k[f] || 0), 0), last = bk[0];
     const warn = [
       ...kids.filter(k => k.locked_until).map(k => [`🔒 ${esc(k.name)}: PIN түгжигдсэн (${when(k.locked_until)} хүртэл)`, `#/parent/kids/${esc(k.id)}`, 'Тайлах']),
       ...on.filter(k => (k.role || 'kid') === 'kid' && !(k.books || []).length).map(k => [`📚 ${esc(k.name)}: дэвтэр оноогоогүй`, `#/parent/kids/${esc(k.id)}`, 'Оноох']),
-      ...(CLOUD && (!last || now() - new Date(last.at) > 3 * 864e5) ? [['💾 Сүүлийн 3 хоногт нөөц аваагүй', '#/parent/safe', 'Нөөц авах']] : []),
-      ...(CLOUD && Data.settings.familyOnly !== true ? [['👁️ Хүүхдүүдийн нэр гадны хүнд харагдаж байна', '#/parent/settings', 'Нуух']] : [])
+      ...(CLOUD && (!last || now() - new Date(last.at) > 3 * 864e5) ? [['💾 Сүүлийн 3 хоногт нөөц аваагүй', '#/parent/safe', 'Нөөц авах']] : [])
     ];
     m.innerHTML = `<div class="tiles"><div class="tile"><b>${sum('today')}</b><span>өнөөдөр бодсон бодлого</span></div><div class="tile"><b>${on.filter(k => +k.today).length} / ${on.length}</b><span>өнөөдөр бодсон хүн</span></div><div class="tile"><b>${fmtS(sum('stars'))} ★</b><span>нийт од</span></div>${CLOUD ? `<div class="tile"><b style="font-size:18px">${last ? fmtTime(last.at) : '—'}</b><span>сүүлийн нөөц</span></div>` : ''}</div>
       ${warn.length ? `<section class="panel"><h2>Анхаарах зүйл</h2>${warn.map(([t, h, b]) => `<div class="krow"><div class="nm awarn">${t}</div><a class="btn sm" href="${h}">${b}</a></div>`).join('')}</section>` : ''}
-      <section class="panel"><h2>Хэн юу хийж байна</h2>${kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}<small>өнөөдөр ${+k.today || 0} · нийт ${+k.solved || 0} бодлого · ${fmtS(+k.stars || 0)} ★${CLOUD ? ` · сүүлд орсон ${when(k.last_seen_at)}` : ''}</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
-      <p class="abtns"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>
+      ${CLOUD ? '<div id="alive"></div><div id="atime"><section class="panel"><h2>⏱️ Зарцуулсан цаг</h2><p class="hint">Ачаалж байна…</p></section></div>' : `<section class="panel"><h2>Хэн юу хийж байна</h2>${kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}<small>өнөөдөр ${+k.today || 0} · нийт ${+k.solved || 0} бодлого · ${fmtS(+k.stars || 0)} ★</small></div><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Удирдах</a></div>`).join('') || '<p>Бүртгэл алга.</p>'}
+      <p class="abtns"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>`}
       <section class="panel lb" id="alb"><h2>🏆 Уралдаан</h2></section>
       ${CLOUD ? `<section class="panel"><h2>Сүүлийн үйлдлүүд</h2>${logHtml(log.slice(0, 6))}<p class="abtns"><a class="btn sm" href="#/parent/safe">Бүгдийг харах</a></p></section>` : ''}`;
     loadBoard($('#alb'), Admin.token, null);
+    const box = $('#alive'); if (!box) return;
+    const isParent = k => (k.role || 'kid') !== 'kid' || fam.some(f => f.parent === k.id);
+    this.live(box, kids, isParent);
+    const tm = $('#atime'), time = L => this.time(tm, L).catch(err => { if (tm.isConnected && !$('.ttoday', tm)) $('.hint', tm).textContent = errText(err); });
+    time(kids); let round = 0;
+    clearInterval(this.timer);
+    this.timer = setInterval(async () => {
+      if (!box.isConnected) return clearInterval(this.timer);
+      if (document.hidden) return;
+      try {
+        const [L, st] = await Promise.all([API.adminKids(Admin.token), API.settings()]);
+        if (!box.isConnected || $('#ahide', box)?.textContent.includes('Дахин дар')) return; // баталгаажуулж байх үед товчийг солихгүй
+        Data.settings.familyOnly = st?.familyOnly; this.live(box, L, isParent);
+        if (++round % 6 === 0) time(L); // 3 минут тутам
+      } catch (e) { if (e.code === 'NOT_ADMIN') { clearInterval(this.timer); route(); } }
+    }, 3e4);
   },
 
   // Бүртгэл засах маягтын доор: од, нэвтрэлт
