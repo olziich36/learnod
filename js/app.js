@@ -192,10 +192,10 @@ const Data = {
     return (this.books[id] = b);
   },
   unlockPct() { const v = this.settings.unlockPct; return v == null ? 70 : +v; },
-  // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) 450 байсан.
+  // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) FREE.
   // Админ тухайн хүүхдэд тусад нь тоо тавьсан бол тэр нь үйлчилнэ.
   baseLimit(kid = Prog.kid) { return +(kid?.day_limit ?? this.settings.dayLimit ?? 100); },
-  dayLimit(kid) { const n = this.baseLimit(kid); return n && ubDay(now()) === FIRST_DAY ? Math.max(n, 450) : n; }
+  dayLimit(kid) { const n = this.baseLimit(kid); return n && ubDay(now()) === FIRST_DAY ? Math.max(n, FREE) : n; }
 };
 function summarize(b) {
   let count = b.count || 0, maxStars = b.maxStars || 0;
@@ -233,7 +233,7 @@ const began = d => !!(d && (d.ok || d.w || d.h || d.v || d.pk));
 // s: анх оролдсон цаг. Хуучин бичлэгт байхгүй тул бусад цагаас нь тооцно.
 const startOf = d => { if (d.s) return d.s; const L = [d.ok, d.h, d.v, (d.at || [])[0]].filter(Boolean); return L.length ? Math.min(...L) : d.f || d.u || 0; };
 // Хүүхэд бүрийн эхний FREE бодлого өдрийн хязгааргүй, түүнээс хойш өдөрт dayLimit.
-const FREE = 450;
+const FREE = 500;
 function allUsed(all) { let n = 0; for (const b in all) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
 const freeLeft = () => Math.max(0, FREE - allUsed(Prog.data));
 const overUsed = () => Math.min(dayUsed(Prog.data), Math.max(0, allUsed(Prog.data) - FREE)); // өнөөдөр чөлөөт тооноос цааш эхэлсэн нь
@@ -242,7 +242,7 @@ function dayUsed(all) {
   for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
   return n;
 }
-// Эхний өдөр нийт n (450): чөлөөт бодлогоо дуусгасан хүүхдэд дахин n нэмж өгөхгүй.
+// Эхний өдөр нийт n (FREE): чөлөөт бодлогоо дуусгасан хүүхдэд дахин n нэмж өгөхгүй.
 const dayLeft = () => { const n = Data.dayLimit(), first = ubDay(now()) === FIRST_DAY; return n ? Math.max(0, first ? n - dayUsed(Prog.data) : 0, freeLeft() || (first ? 0 : n - overUsed())) : Infinity; };
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
 const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
@@ -647,7 +647,7 @@ function rulesList() {
 const rulesHtml = () => `<details class="rules" id="rules"><summary>📜 Дүрэм</summary>${rulesList()}</details>`;
 // Мэдэгдэл: хүүхэд бүрд нэг удаа, эцэг эх хязгаарыг өөрчилбөл дахин нэг удаа гарна.
 function rulesPop(then) {
-  const key = 'mt_rules_' + Prog.kid.id, v = 'v1:' + Data.baseLimit();
+  const key = 'mt_rules_' + Prog.kid.id, v = 'v2:' + Data.baseLimit();
   if (LS.get(key, '') === v || $('.rkup')) return false;
   $('.rulepop')?.remove();
   const el = document.createElement('div'); el.className = 'rulepop';
