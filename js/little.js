@@ -1,7 +1,7 @@
 /* 5 настай хүүхдийн зурагтай тоглоом: IQ, тоо, сорил гурван хэсэг, шатуудтай (data/iq5.json, өдөр бүрт w, lv).
    Уншиж чадахгүй хүүхдэд зориулсан: тоглоом бүр хөдөлгөөнт жишээгээр эхэлнэ,
    нэг дэлгэцэд нэг даалгавар. Од нь бусад хүүхдийнхтэй адил: анх удаа зөв бол бүтэн, буруу дарах бүрд −1, доод тал нь 1.
-   Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй.
+   Алдсан даалгавраа 10 минутын дараа алдаагүй дахин тоглож чадвал алдсан одны тал нь буцаж ирнэ.
    window.Little.view(app, parts, store) — store: { get(key), set(key, data), name, home, total?() нийт од, rank?() цолны картын HTML, party?(дараа нь) шинэ цолны баяр, race?(el), logout? } */
 (() => {
 'use strict';
@@ -205,7 +205,7 @@ function map(app, st) {
     ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
     <details class="lt-par"><summary>Ээж, аавд</summary>
       <p>Гурван хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 🚀 хүртэл дөрвөн шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. <b>🏰 Сорил</b> нь нэмэх, хасахыг логиктой хослуулсан хамгийн хүнд хэсэг: пирамид, нууц тоо, дэлгүүр, том судоку. Аль ч хэсгээс нь шууд эхэлж болно. <b>🎢 ∞ Сорил</b> нь бодлогоо өөрөө шинээр зохиодог тул дуусахгүй: дараалан зөв бодвол хүндэрч, алдвал хөнгөрнө (⚡1–12). Бодлого бүр 1 од, өдөрт 20 хүртэл, түүнээс цааш одгүй тоглоно. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
-      <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй. Тоогоор бодоход нэг алдвал зураг нь гарч тусална, хоёр алдвал зөв хариу зөөлөн анивчина. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
+      <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Алдсан даалгавраа 10 минутын дараа алдаагүй дахин тоглож чадвал алдсан одны тал нь буцаж ирнэ. Тоогоор бодоход нэг алдвал зураг нь гарч тусална, хоёр алдвал зөв хариу зөөлөн анивчина. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
       <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
       <p>Даалгаврууд 4–5 насны сэтгэн бодох номуудын төрлүүдээр болон ой санамж, толин зураг, судоку, тооны нэмэлт төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p>
       ${st.logout ? `<p><b>Гарах:</b> ${st.home ? 'дээд буланд ✕ дараад, нүүр хуудсанд «Гарах».' : 'дээд буланд 🚪 дарна.'} Гарвал дахин нэвтрэхэд PIN хэрэгтэй. Гарахгүй бол энэ төхөөрөмж дээр нэвтэрсэн хэвээр байна.</p>` : '<p>Уралдаанд оролцуулах бол эцэг эхийн хэсэгт хүүхдээ нэмээд, нэрээр нь нэвтрүүлнэ.</p>'}</details></main></div>`;
@@ -245,7 +245,15 @@ function confetti(el) {
   if (calm()) return; const c = document.createElement('div'); c.className = 'lt-conf'; c.setAttribute('aria-hidden', 'true');
   c.innerHTML = Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 60}ms;background:${Object.values(COL)[i % 4]}"></i>`).join(''); el.append(c); setTimeout(() => c.remove(), 2200);
 }
+const allowed = (st, id) => !st.may || st.may(id);
+// Өдрийн хязгаар дууссан: уншдаггүй хүүхдэд зурагтай дэлгэц
+function full(app) {
+  gen++; hush();
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">🌙${leo()}</div><h2>Өнөөдөр мундаг тоглолоо!</h2><p>Шинэ даалгавар маргааш нээгдэнэ.</p><a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
+  bindMute(); speak('Өнөөдөр мундаг тоглолоо! Маргааш дахин тоглоорой.');
+}
 function play(app, st, d, k) {
+  if (!allowed(st, d.items[k].id)) return full(app);
   const my = ++gen, it = d.items[k], pr = it.pr;
   app.innerHTML = `<div class="lt"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><div class="lt-prog" role="img" aria-label="${k + 1}-р даалгавар, нийт ${d.items.length}">${d.items.map((_, i) => `<i class="${i < k ? 'on' : i === k ? 'cur' : ''}"></i>`).join('')}</div>${soundBtn()}</div>
     <div class="lt-q"><p>${esc(pr.q)}</p><button class="lt-say" id="ltd" aria-label="Жишээ дахин үзэх">👀</button><button class="lt-say" id="lts" aria-label="Даалгаврыг унших"${voice() ? '' : ' hidden'}>🗣️</button></div><main class="lt-task k-${pr.kind}" id="ltt"></main></div>`;
@@ -256,10 +264,11 @@ function play(app, st, d, k) {
   const root = app.firstElementChild;
   K[pr.kind](document.getElementById('ltt'), pr, {
     later, mix: true,
-    bad(i) { snd.no(); if (had || over) return; p.w = (p.w || 0) + 1; if (i != null) { p.a = [...(p.a || []), i].slice(-20); p.at = [...(p.at || []), Date.now()].slice(-20); } st.set(it.id, { ...p }); },
+    bad(i) { snd.no(); if (had && !over && st.mend) st.mend(it.id, pr.stars || 1, false); if (had || over) return; p.w = (p.w || 0) + 1; if (i != null) { p.a = [...(p.a || []), i].slice(-20); p.at = [...(p.at || []), Date.now()].slice(-20); } st.set(it.id, { ...p }); },
     ok() {
       if (over) return; over = true; hush(); snd.good(); confetti(root); root.classList.add('won');
       if (!had) { p.ok = Date.now(); p.e = Math.max(1, (pr.stars || 1) - (p.w || 0)); st.set(it.id, { ...p }); root.insertAdjacentHTML('beforeend', `<div class="lt-plus" role="status" aria-label="${p.e} од">${leo()}${'⭐'.repeat(p.e)}</div>`); }
+      else { const g = st.mend ? st.mend(it.id, pr.stars || 1, true) : 0; if (g) root.insertAdjacentHTML('beforeend', `<div class="lt-plus" role="status" aria-label="Алдаагаа засаж ${g} од нэмлээ">${leo()}${'⭐'.repeat(g)}</div>`); }
       const last1 = k + 1 >= d.items.length, said = !last1 && window.Praise.ok({ hard: d.w === 'pro' || pr.stars >= 3, w: p.w && !had, el: root });
       const go = () => { if (my !== gen) return; if (k + 1 < d.items.length) play(app, st, d, k + 1); else { gen++; finish(app, st, d); } };
       root.insertAdjacentHTML('beforeend', '<button class="lt-next" aria-label="Дараагийнх">➜</button>'); root.querySelector('.lt-next').onclick = go;
@@ -271,6 +280,7 @@ function play(app, st, d, k) {
 // Дуусдаггүй сорил: 3 дараалан алдаагүй (хурдан бол 2) → түвшин өснө; 2 дараалан олон алдвал буурна
 let run = null;
 function playMax(app, st, pr) {
+  if (!allowed(st, maxKey())) return full(app);
   const my = ++gen, G = window.LittleGen, D = maxDay(st); run = run || { up: 0, down: 0, seen: [] };
   if (!pr) { pr = G.make(D.lv, run.seen); run.seen = [...run.seen, pr.type].slice(-4); }
   const d = { w: 'pro', lv: D.lv < 5 ? 1 : D.lv < 9 ? 2 : 3, sticker: '🎢' };
@@ -298,6 +308,7 @@ function playMax(app, st, pr) {
 }
 // Хөдөлгөөнт жишээ: гар нь зөв хариуг өөрөө дарж үзүүлнэ, үг хэрэггүй.
 function demo(app, st, d, k, back) {
+  if (!back && !allowed(st, d.items[k].id)) return full(app);
   const my = ++gen, pr = d.demo;
   app.innerHTML = `<div class="lt demo"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1>${d.sticker} 👀</h1>${soundBtn()}</div><div class="lt-q"><p>${esc(pr.q)}</p></div><main class="lt-task k-${pr.kind}" id="ltt" inert></main><span class="lt-hand" aria-hidden="true">👆</span><button class="lt-next" aria-label="Би өөрөө оролдъё">▶</button></div>`;
   bindMute(); app.querySelector('.lt-next').onclick = back || (() => play(app, st, d, k));

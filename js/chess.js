@@ -207,7 +207,7 @@ function home(app, st) {
   app.innerHTML = `<div class="ch ch-home"><div class="ch-top"><a class="ch-ic" href="${esc(st.home)}" aria-label="Буцах">✕</a><h1>Шатар</h1>${muteBtn()}</div><main class="ch-map">
     <section class="ch-hero"><span class="kn">${piece('N')}</span><div><b class="tot">⭐ ${fmt(got)} <small>/ ${max}</small></b><div class="ch-bar"><i style="width:${got / max * 100}%"></i></div>${cur ? `<a class="ch-go" href="#/chess/${cur.n}" aria-label="${start ? 'Үргэлжлүүлэх' : 'Эхлэх'}: ${esc(cur.title)}">▶ ${start ? 'Үргэлжлүүлэх' : 'Эхлэх'}</a>` : '<b>🏆 Бүгдийг дуусгалаа!</b>'}</div></section>
     ${LV.map(([ic, name, c], v) => { const L = D.filter(d => d.lv === v + 1); return `<section class="ch-lv" style="--c:${c}"><h2><span>${ic}</span>${v + 1}. ${name}<small>${L.filter(d => dayOk(d, st) === d.items.length).length}/${L.length}</small></h2><div class="ch-path">${L.map(d => { const n = dayOk(d, st), ok = n === d.items.length; return `<a href="#/chess/${d.n}" data-n="${d.n}" class="ch-node${ok ? ' ok' : ''}${d === cur ? ' cur' : ''}" aria-label="${d.n}. ${esc(d.title)}, ${n}/${d.items.length}"><span class="ring" style="--p:${n / d.items.length * 100}"><span>${d.icon.length === 1 && /[a-z]/i.test(d.icon) ? piece(d.icon) : d.icon}</span>${ok ? '<em>✓</em>' : ''}</span><b>${esc(d.title)}</b><small>${fmt(dayGot(d, st))}/${d.items.length * d.items[0].pr.stars} ⭐</small></a>`; }).join('')}</div></section>`; }).join('')}
-    <details class="ch-par"><summary>Ээж, аавд</summary><p>${D.length} хичээл, ${D.reduce((s, d) => s + d.items.length, 0)} даалгавар, ${max} од. 🌱 шатны хичээлүүд үггүй жишээгээр эхэлдэг тул уншиж чадахгүй хүүхэд ч хийж чадна. Аль ч хичээлээс шууд эхэлж болно: дүрсээ мэддэг хүүхэд ⭐ шатнаас, тоглодог хүүхэд ⚔️ шатнаас эхлэхэд тохиромжтой.</p><p>Анх удаа зөв нүүвэл бүтэн од. Буруу нүүдэл бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ. 💡 нүүх дүрсийг заана (−25%), дахин дарвал нүүдлийг харуулна (−50%). 🌱 шатанд 💡 үнэгүй. Дахин тоглоход од нэмэгдэхгүй.</p><p><small>Дүрс: Classic Staunton, Chess Mérida (Armando Hernández Marroquín) загвараар, өнгийг өөрчилсөн.</small></p></details></main></div>`;
+    <details class="ch-par"><summary>Ээж, аавд</summary><p>${D.length} хичээл, ${D.reduce((s, d) => s + d.items.length, 0)} даалгавар, ${max} од. 🌱 шатны хичээлүүд үггүй жишээгээр эхэлдэг тул уншиж чадахгүй хүүхэд ч хийж чадна. Аль ч хичээлээс шууд эхэлж болно: дүрсээ мэддэг хүүхэд ⭐ шатнаас, тоглодог хүүхэд ⚔️ шатнаас эхлэхэд тохиромжтой.</p><p>Анх удаа зөв нүүвэл бүтэн од. Буруу нүүдэл бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ. 💡 нүүх дүрсийг заана (−25%), дахин дарвал нүүдлийг харуулна (−50%). 🌱 шатанд 💡 үнэгүй. Алдсан даалгавраа 10 минутын дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ.</p><p><small>Дүрс: Classic Staunton, Chess Mérida (Armando Hernández Marroquín) загвараар, өнгийг өөрчилсөн.</small></p></details></main></div>`;
   bindMute();
   const f = seenIntro && app.querySelector(`.ch-node[data-n="${seenIntro}"]`); if (f) f.scrollIntoView({ block: 'center' }); else scrollTo(0, 0);
 }
@@ -240,6 +240,7 @@ function intro(app, st, d, i) {
 
 const PRAISE = ['Гайхалтай!', 'Маш сайн!', 'Яг зөв!', 'Мундаг!', 'Шилдэг нүүдэл!'];
 function play(app, st, d, k) {
+  if (st.may && !st.may(d.items[k].id)) { gen++; app.innerHTML = `<div class="ch"><div class="ch-top"><a class="ch-ic" href="#/chess" aria-label="Бүх хичээл рүү буцах">✕</a><h1></h1>${muteBtn()}</div>${st.full('#/chess')}</div>`; bindMute(); scrollTo(0, 0); return; }
   const my = ++gen, it = d.items[k], pr = it.pr, ui = shell(app, st, d, k), before = R.parse(pr.fen), start = pr.pre ? R.make(before, R.un(pr.pre)) : before, me = pr.side || start.t, had = !!P(st, it).ok, easy = d.lv === 1;
   // ↺ дарвал хүлээгдэж байсан хариу нүүдэл хүчингүй болно (round)
   let round = 0; const later = (f, ms) => { const r = round; setTimeout(() => { if (my === gen && r === round && ui.b.isConnected) f(); }, ms); };
@@ -273,18 +274,19 @@ function play(app, st, d, k) {
   function hint() {
     if (end || !B.live) return; const u = best();
     if (!easy && !had) { if (!rec.h) { rec.h = Date.now(); save(); } else if (help && u && !rec.v) { rec.v = Date.now(); save(); } }
+    if (had && st.mend) st.mend(it.id, pr.stars, false);
     if (!u) { say('💡 ' + (pr.tips ? pr.tips[help % pr.tips.length] : pr.q)); help++; buttons(); return; }
     help++; if (help === 1) { B.mark('hl', [R.sq(u.slice(0, 2))]); if (pr.tip) say('💡 ' + pr.tip); } else B.arrows([u]); buttons();
   }
   function wrong(m, txt, by) {
     B.live = false; miss++; snd.no(); B.badge(m[1], 'no', '✕'); if (by != null && by >= 0) B.arrows([R.nm(by) + R.nm(m[1])], 'red'); say(txt || pick(['Энэ биш байна. Дахин бод!', 'Өөр нүүдэл хайгаад үз.', 'Арай биш. Чи чадна!']), 'no');
-    if (!had) { rec.w = (rec.w || 0) + 1; save(); }
+    if (!had) { rec.w = (rec.w || 0) + 1; save(); } else if (st.mend) st.mend(it.id, pr.stars, false);
   }
   const pick = L => L[Math.floor(Math.random() * L.length)];
   function back(q) { later(() => { B.badge(0); B.arrows([]); B.sync(q); B.last(); B.live = true; buttons(); if (miss >= 2 && easy) { help = 1; hint(); } else if (pr.kind === 'open' && miss) { B.arrows([pr.mv[step]]); } }, 1150); }
   function good(m) {
     end = true; B.live = false; B.arrows([]); B.mark('hl', []); if (m) B.badge(m[1], 'ok', '✓'); snd.good();
-    let plus = 0; if (!had) { rec.ok = Date.now(); rec.e = plus = st.calc(pr.stars, rec); save(); }
+    let plus = 0; if (!had) { rec.ok = Date.now(); rec.e = plus = st.calc(pr.stars, rec); save(); } else if (st.mend) plus = st.mend(it.id, pr.stars, true);
     say(`<b>${pick(PRAISE)}</b> ${pr.why || ''}`, 'ok'); ui.t.innerHTML = plus ? `<b class="plus">+${fmt(plus)} ⭐</b>` : ''; ui.t.className = 'ch-turn done';
     const dot = ui.root.querySelector(`.ch-dots [data-k="${k}"]`); dot.classList.add('on'); dot.textContent = '✓'; buttons(); confetti(ui.root); if (d.items.some(x => !P(st, x).ok)) window.Praise?.ok({ hard: pr.stars >= 3, w: rec.w && !had, el: ui.root });
     later(() => st.party && st.party(), 900);
@@ -340,7 +342,8 @@ window.ChessUI = {
     gen++; document.documentElement.classList.add('ch-on');
     if (!book) { app.innerHTML = '<p class="loading">Ачаалж байна…</p>'; book = await st.load(); }
     const d = book.days[+parts[0] - 1]; if (!d) return home(app, st);
-    seenIntro = d.n; const k = d.items.findIndex(it => !P(st, it).ok); if (k < 1) intro(app, st, d, 0); else play(app, st, d, k);
+    seenIntro = d.n; if (d.items[+parts[1] - 1]) return play(app, st, d, +parts[1] - 1);
+    const k = d.items.findIndex(it => !P(st, it).ok); if (k < 1) intro(app, st, d, 0); else play(app, st, d, k);
   }
 };
 })();

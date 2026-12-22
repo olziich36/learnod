@@ -321,12 +321,13 @@ function map() {
     <div class="q-total"><b>${fmt(got)}</b><span>/ ${max} ★</span></div><div class="q-bar" role="img" aria-label="${max} одноос ${fmt(got)}"><i style="width:${got / max * 100}%"></i></div>
     ${go ? `<a class="q-go" href="${link(go, nextOf(go))}">▶ ${esc(go.title)}, ${nextOf(go) + 1}-р даалгавар</a>` : `<p class="q-go">🏆 ${esc(book.end || 'Чи цамхгийг бүтнээр нь авирлаа!')}</p>`}</header>
     <main>${(book.worlds || WORLDS).map(([w, ic, nm, sub]) => { const D = book.days.filter(d => d.w === w), I = D.flatMap(d => d.items); return `<section class="q-w ${w}"><h2><span aria-hidden="true">${ic}</span>${nm}<small>${sub}</small><b>${fmt(sum(I, earned))} / ${maxOf(I)} ★</b></h2><div class="q-tiles">${D.map(d => { const k = d.items.filter(it => P(it).ok).length; return `<a href="${link(d, Math.max(0, nextOf(d)))}" class="${k === d.items.length ? 'done' : ''}"><span class="ic" aria-hidden="true">${d.icon}</span><b>${esc(d.title)}</b><span class="pips" role="img" aria-label="${d.items.length}-аас ${k} тайлсан">${d.items.map(it => `<i class="${P(it).ok ? 'on' : ''}"></i>`).join('')}</span><small>${fmt(sum(d.items, earned))} / ${maxOf(d.items)} ★</small></a>`; }).join('')}</div></section>`; }).join('')}
-    <details class="q-how"><summary>Од яаж авах вэ?</summary><ul><li>Өөрөө тайлбал бүтэн од.</li><li>«${book.checkName || 'Шалгах'}» дарахад алдаа гарвал 1 од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ.</li><li>${esc(book.hintNote || `Сэжүүр авбал 25% хасагдана. Нэг даалгаварт ${MAXH} хүртэл сэжүүр авч болно, хоёр дахь нь нэмж хасахгүй.`)}</li><li>Бодолтыг харвал од тал болно.</li><li>Тайлсан даалгаврыг дахин тоглож болно, од нэг л удаа өгнө.</li></ul></details></main></div>`;
+    <details class="q-how"><summary>Од яаж авах вэ?</summary><ul><li>Өөрөө тайлбал бүтэн од.</li><li>«${book.checkName || 'Шалгах'}» дарахад алдаа гарвал 1 од хасагдана, гэхдээ дор хаяж 1 од үлдэнэ.</li><li>${esc(book.hintNote || `Сэжүүр авбал 25% хасагдана. Нэг даалгаварт ${MAXH} хүртэл сэжүүр авч болно, хоёр дахь нь нэмж хасахгүй.`)}</li><li>Бодолтыг харвал од тал болно.</li><li>Алдсан даалгавраа 10 минутын дараа алдаагүй дахин тайлбал алдсан одныхоо талыг буцааж авна.</li></ul></details></main></div>`;
   scrollTo(0, 0);
 }
 
 /* ================= Нэг даалгавар ================= */
 function play(d, k) {
+  if (st.may && !st.may(d.items[k].id)) { T = null; app.innerHTML = `<div class="qt q-play">${top('#/' + st.base, 'Буцах', '<span></span>')}${st.full('#/' + st.base)}</div>`; scrollTo(0, 0); return; }
   const it = d.items[k], pr = it.pr, hist = [], p0 = P(it);
   const t = T = { d, k, it, pr, sel: null, bad: [], glow: [], over: false, s: p0.ok ? null : clone(st.keep(it.id) ?? null) };
   st.keep('last', d.id);
@@ -335,6 +336,7 @@ function play(d, k) {
   make(); { const s = t.s; t.s = null; K[pr.kind](t); first = JSON.stringify(t.s); t.s = s; make(); }
   const pot = p => st.calc(pr.stars, p), body = () => app.querySelector('#qb');
   const save = f => { const p = { ...P(it) }; if (!p.f) p.f = Date.now(); f(p); st.set(it.id, p); };
+  const slip = () => { if (P(it).ok && st.mend) st.mend(it.id, pr.stars, false); }; // тайлсан даалгаврыг дахин тоглохдоо алдсан, тусламж авсан
   t.say = (m, c = '') => { const el = app.querySelector('#qm'); if (el) { el.className = 'q-msg ' + c; el.textContent = m; } };
   t.draw = () => {
     const el = body(), a = document.activeElement, key = el.contains(a) ? Object.entries(a.dataset).map(([x, y]) => `[data-${x}="${y}"]`).join('') : '';
@@ -355,10 +357,10 @@ function play(d, k) {
   const ask = (msg, yes, fn) => { const el = app.querySelector('#qa'); el.innerHTML = `<div class="warn">${msg}<div class="btns"><button class="btn" data-n>Үгүй, өөрөө бодъё</button><button class="btn pri" data-y>${yes}</button></div></div>`; el.querySelector('[data-n]').onclick = () => { el.innerHTML = ''; }; el.querySelector('[data-y]').onclick = () => { el.innerHTML = ''; fn(); }; el.querySelector('[data-n]').focus(); };
   const hint = () => {
     const w = g.wrong && !g.ask ? g.wrong() : [], h = w.length ? { cells: [w[0]], sel: w[0], msg: 'Эхлээд тодорсон нүдийг зас: энд алдаа байна.' } : g.hint();
-    if (!P(it).ok) save(p => { if (!p.h) p.h = Date.now(); p.hn = (p.hn || 0) + 1; });
+    if (!P(it).ok) save(p => { if (!p.h) p.h = Date.now(); p.hn = (p.hn || 0) + 1; }); else slip();
     t.glow = h.cells; if (h.sel != null) { t.sel = h.sel; t.fresh = null; } t.draw(); t.say(h.msg ? '💡 ' + h.msg : '', h.msg ? 'h' : ''); tools();
   };
-  const showSol = () => { app.querySelector('#qa').innerHTML = `<div class="q-sol"><b>Бодолт</b>${g.sol()}</div>`; };
+  const showSol = () => { slip(); app.querySelector('#qa').innerHTML = `<div class="q-sol"><b>Бодолт</b>${g.sol()}</div>`; };
   const T_ = {
     undo() { if (hist.length && !t.over) back(JSON.parse(hist.pop())); },
     new() { if (t.over) { t.over = false; app.querySelector('#qa').innerHTML = ''; } else if (JSON.stringify(t.s) !== first) hist.push(JSON.stringify(t.s)); back(JSON.parse(first)); tools(); app.querySelector('.q-play').classList.remove('won'); },
@@ -366,7 +368,7 @@ function play(d, k) {
       if (t.over) return; if (g.ask && !g.full()) return t.say(g.emptyMsg || 'Эхлээд бүгдийг нь сонго.', 'n'); if (g.again?.()) return t.say(g.wrongMsg(), 'n');
       t.bad = g.wrong(); t.glow = []; t.asked = true;
       if (g.ask && !t.bad.length) return win();
-      if (t.bad.length) { if (!P(it).ok) save(p => { p.w = (p.w || 0) + 1; }); t.say(g.wrongMsg ? g.wrongMsg() : g.ask ? 'Энэ хариу сэжүүртэй таарахгүй байна. Дахин бодоод үз!' : `${t.bad.length} алдаа улаанаар тэмдэглэгдлээ. Засаад үргэлжлүүл!`, 'n'); if (g.ask) t.bad = []; } else t.say('Одоохондоо бүгд зөв. Үргэлжлүүл!', 'y');
+      if (t.bad.length) { if (!P(it).ok) save(p => { p.w = (p.w || 0) + 1; }); else slip(); t.say(g.wrongMsg ? g.wrongMsg() : g.ask ? 'Энэ хариу сэжүүртэй таарахгүй байна. Дахин бодоод үз!' : `${t.bad.length} алдаа улаанаар тэмдэглэгдлээ. Засаад үргэлжлүүл!`, 'n'); if (g.ask) t.bad = []; } else t.say('Одоохондоо бүгд зөв. Үргэлжлүүл!', 'y');
       t.draw(); tools();
     },
     hint() { if (t.over) return; const p = P(it); p.ok || p.h ? hint() : ask(`Сэжүүр авбал ${fmt(pot({ ...p, h: 1 }))} од авах боломж үлдэнэ. Авах уу?`, 'Тийм, сэжүүр авъя', hint); },
@@ -375,9 +377,10 @@ function play(d, k) {
   function win() {
     t.over = true; t.sel = null; t.bad = []; t.glow = []; t.draw(); st.keep(it.id, null);
     const old = P(it).ok, p = { ...P(it) }; if (!old) save(q => { q.ok = Date.now(); q.e = pot(q); });
+    const fix = old && st.mend ? st.mend(it.id, pr.stars, true) : 0;
     const now = P(it), nx = d.items.findIndex((x, j) => !P(x).ok && isOpen(d, j)), all = d.items.every(x => P(x).ok);
     app.querySelector('.q-play').classList.add('won'); tools(); dots(); t.say('');
-    app.querySelector('#qa').innerHTML = `<div class="q-win" role="status"><b>${g.wonMsg ? esc(g.wonMsg()) : 'Тайллаа!'}</b><span>${old ? 'Энэ даалгаврын одыг өмнө нь авсан.' : `+${fmt(now.e)} ★${now.v ? ' (бодолт харсан тул хагас)' : now.h ? ' (сэжүүр авсан)' : p.w ? ' (алдааны дараа)' : ' бүтэн од!'}`}</span>${all ? `<span>🏅 «${esc(d.title)}» бүрэн дууслаа!</span>` : ''}${pr.why ? `<p>${esc(pr.why)}</p>` : ''}<div class="btns">${nx >= 0 ? `<a class="btn pri" href="${link(d, nx)}">Дараагийнх ›</a>` : ''}<a class="btn${nx >= 0 ? '' : ' pri'}" href="#/${st.base}">${esc(book.back || 'Цамхаг')} руу</a></div></div>`;
+    app.querySelector('#qa').innerHTML = `<div class="q-win" role="status"><b>${g.wonMsg ? esc(g.wonMsg()) : 'Тайллаа!'}</b><span>${fix ? `Алдаагаа заслаа! +${fmt(fix)} ★` : old ? 'Энэ даалгаврын одыг өмнө нь авсан.' : `+${fmt(now.e)} ★${now.v ? ' (бодолт харсан тул хагас)' : now.h ? ' (сэжүүр авсан)' : p.w ? ' (алдааны дараа)' : ' бүтэн од!'}`}</span>${all ? `<span>🏅 «${esc(d.title)}» бүрэн дууслаа!</span>` : ''}${pr.why ? `<p>${esc(pr.why)}</p>` : ''}<div class="btns">${nx >= 0 ? `<a class="btn pri" href="${link(d, nx)}">Дараагийнх ›</a>` : ''}<a class="btn${nx >= 0 ? '' : ' pri'}" href="#/${st.base}">${esc(book.back || 'Цамхаг')} руу</a></div></div>`;
     app.querySelector('.q-win .btn').focus({ preventScroll: true }); app.querySelector('.q-win').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     window.Little?.cheer(app.querySelector('.q-play')); if (old) return;
     if (all) window.Praise?.done(); else window.Praise?.ok({ hard: pr.stars >= 3, w: p.w });
