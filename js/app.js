@@ -827,6 +827,12 @@ const Bank = {
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#/parent/bank/${b.id}/edit">Дэвтрийн тохиргоо</a><a class="btn" href="#/parent/bank">‹ Бүх дэвтэр</a></p></section>`;
     $('#df').onsubmit = async e => { e.preventDefault(); const nb = { ...b, days: [...(b.days || []), { n: (b.days || []).length + 1, title: $('#dt').value.trim(), theory: '', ...(b.days.length && b.days.every(x => x.color) ? { color: b.color || '#d9480f', icon: '📌' } : {}), items: [] }] }; try { await this.save(nb); location.hash = `#/parent/bank/${b.id}/${nb.days.length - 1}`; } catch (err) { toast(errText(err)); } };
   },
+  // Эцэг эхэд: бодлого, зөв хариу, сэжүүр, бодолт бүгд нээлттэй
+  preview(x) {
+    const pr = x.pr, opts = (L, a) => `<ul class="bopts">${L.map((c, i) => `<li class="${i === a ? 'good' : ''}">${i === a ? '✓ ' : ''}${esc(c)}</li>`).join('')}</ul>`;
+    const ans = pr.type === 'multi' ? pr.parts.map(p => (p.label ? `<p>${esc(p.label)}</p>` : '') + opts(p.choices, p.answer)).join('') : pr.type === 'self' ? (pr.ans ? `<p><b>Хариу: ${pr.ans}</b></p>` : '') : opts(pr.choices || [], pr.answer);
+    return `<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}${ans}${pr.hint ? `<p>💡 <b>Сэжүүр:</b> ${pr.hint}</p>` : ''}<p>📘 <b>Бодолт:</b> ${pr.sol || ''}</p>${x.ex ? `<p>🔎 <b>Төстэй жишээ:</b> ${x.ex.q}</p>${x.ex.pic ? `<div class="pic">${x.ex.pic}</div>` : ''}<p>${x.ex.sol || ''}</p>` : ''}`;
+  },
   dayView(m, b, di, edit) {
     const d = b.days[di]; if (!d) { location.hash = '#/parent/bank/' + b.id; return; }
     const it = edit === 'new' ? { pr: { type: 'choice', q: '', choices: ['', '', '', '', ''], answer: 0, sol: '', stars: 2 } } : (edit != null ? d.items[+edit] : null);
@@ -864,9 +870,10 @@ const Bank = {
       return;
     }
     m.innerHTML = `<section class="panel"><h2>${esc(d.title)}</h2><p class="hint">${esc(b.title)}</p>
-      <form class="form" id="tf"><label>Сэдвийн нэр<input type="text" id="tt" value="${esc(d.title)}" required></label><label>Онол (хүүхэд «📖 Онол» дарж уншина)<textarea id="tth" placeholder="Гол дүрэм, томьёо, жишээ...">${esc(this.untxt(d.theory))}</textarea></label><label>Гол санаа (нэг өгүүлбэр)<input type="text" id="tid" value="${esc(this.untxt(d.idea || ''))}"></label><button class="btn">Онол хадгалах</button></form>
-      <h3>Бодлогууд (${d.items.filter(x => x.pr).length})</h3>${d.items.map((x, i) => !x.pr ? '' : `<div class="krow"><div class="nm" style="font-size:15px">${i + 1}. ${esc(strip(x.pr.q).slice(0, 90))}<small>${'★'.repeat(x.pr.stars || 1)}${x.pr.src ? ' · ' + esc(x.pr.src) : ''}${x.pr.choices ? ' · зөв: ' + esc(x.pr.choices[x.pr.answer]) : ''}${x.ed ? ' · ✏️ зассан' : ''}</small></div><a class="btn sm" href="#/parent/bank/${b.id}/${di}/${i}">Засах</a></div>`).join('') || '<p class="hint">Бодлого алга.</p>'}
+      ${d.theory ? `<details class="bitem"><summary>📖 Онол үзэх</summary>${d.theory}</details>` : ''}<details class="bitem"><summary>✏️ Сэдвийн нэр, онол засах</summary><form class="form" id="tf"><label>Сэдвийн нэр<input type="text" id="tt" value="${esc(d.title)}" required></label><label>Онол (хүүхэд «📖 Онол» дарж уншина)<textarea id="tth" placeholder="Гол дүрэм, томьёо, жишээ...">${esc(this.untxt(d.theory))}</textarea></label><label>Гол санаа (нэг өгүүлбэр)<input type="text" id="tid" value="${esc(this.untxt(d.idea || ''))}"></label><button class="btn">Онол хадгалах</button></form></details>
+      <h3>Бодлогууд (${d.items.filter(x => x.pr).length})</h3>${d.items.map((x, i) => !x.pr ? '' : `<details class="bitem"><summary><span><b>${i + 1}.</b> ${esc(strip(x.pr.q).slice(0, 110))}<small>${'★'.repeat(x.pr.stars || 1)}${x.pr.src ? ' · ' + esc(x.pr.src) : ''}${x.ed ? ' · ✏️ зассан' : ''}</small></span></summary>${this.preview(x)}<p><a class="btn sm" href="#/parent/bank/${b.id}/${di}/${i}">✏️ Засах</a></p></details>`).join('') || '<p class="hint">Бодлого алга.</p>'}
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="#/parent/bank/${b.id}/${di}/new">+ Бодлого нэмэх</a><a class="btn" href="#/parent/bank/${b.id}">‹ Сэдвүүд</a></p></section>`;
+    $$('.bitem', m).forEach(el => el.ontoggle = () => { if (el.open) Pics.fill(el); });
     $('#tf').onsubmit = async e => { e.preventDefault(); const nb = { ...b, days: b.days.map((x, i) => i === di ? { ...x, ed: 1, title: $('#tt').value.trim(), theory: this.field('#tth', d.theory), idea: this.field('#tid', d.idea) } : x) }; try { await this.save(nb); toast('Хадгаллаа.'); this.view(m, [b.id, String(di)]); } catch (err) { toast(errText(err)); } };
   }
 };
