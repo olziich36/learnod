@@ -242,7 +242,8 @@ function dayUsed(all) {
   for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
   return n;
 }
-const dayLeft = () => { const n = Data.dayLimit(); return n ? Math.max(ubDay(now()) === FIRST_DAY ? n - dayUsed(Prog.data) : 0, freeLeft() || Math.max(0, n - overUsed())) : Infinity; };
+// Эхний өдөр нийт n (450): чөлөөт бодлогоо дуусгасан хүүхдэд дахин n нэмж өгөхгүй.
+const dayLeft = () => { const n = Data.dayLimit(), first = ubDay(now()) === FIRST_DAY; return n ? Math.max(0, first ? n - dayUsed(Prog.data) : 0, freeLeft() || (first ? 0 : n - overUsed())) : Infinity; };
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
 const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
 const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй!`;
