@@ -1,13 +1,14 @@
 /* Өдрийн шалгалт: 10 бодлого, 100 оноо, өдөрт нэг удаа. app.js анх нээхэд л ачаална (#/test).
-   Бодлого: data/test/<дэвтэр>.json = {түлхүүр: {q: асуулт, s: [[заавар, үйлдэл, хариу]…], u: нэгж, k: ижил асуулттай «Гацлаа» түлхүүрүүд}}.
-   Сүүлийн алхмын хариу нь бодлогын хариу. Нэг бодлого 10 оноо: алхмууд 5, хариу 5.
-   Явц: "dtest" дэвтэр, өдөр бүр нэг мөр: tq асуултууд, tb «Гацлаа» хаах түлхүүрүүд, tx бичсэн үйлдлүүд, tp бодлого бүрийн оноо, sc нийт оноо, ts эхэлсэн цаг.
-   Сервер явцад зөвхөн тоо хадгалдаг тул бичсэн үйлдлийг pack()-аар тоо болгож хадгална. */
+   Зорилго нь бөглөх явцдаа бодлогоо ойлгуулах: алхам бүрийн дараа зөв, бурууг хэлж, яагаад гэдгийг тайлбарлана.
+   Бодлого: data/test/<дэвтэр>.json = {түлхүүр: {q: асуулт, s: [[заавар, үйлдэл, хариу, өмнөх санаа 💡, дараах тайлбар]…], u: нэгж, k: ижил асуулттай «Гацлаа» түлхүүрүүд}}.
+   Сүүлийн алхмын хариу нь бодлогын хариу. Нэг бодлого 10 оноо: алхмууд 5, хариу 5. Хоёр дахь оролдлогод тал оноо, дараа нь зөвийг нь харуулна.
+   Явц: "dtest" дэвтэр, өдөр бүр нэг мөр: tg анги, tq асуултууд, tb «Гацлаа» хаах түлхүүрүүд, tx бичсэн үйлдлүүд, tt алхам бүрийн төлөв,
+   tp бодлого бүрийн оноо, sc нийт оноо, ts эхэлсэн цаг. Сервер явцад зөвхөн тоо хадгалдаг тул бичсэн үйлдлийг pack()-аар тоо болгож хадгална. */
 (() => {
 'use strict';
 // Дэвтрийн дараалал app.js-ийн DayTest.BOOKS-той ижил: асуултын код үүнээс хамаарна. Шинэ дэвтрийг зөвхөн төгсгөлд нь нэмнэ.
 const BOOKS = ['wb1', 'wb2', 'wb3', 'phys7', 'olymp7'], N = 10, DAY = 864e5, WAIT = 3 * DAY;
-const HARD = { wb1: 1, wb2: 2, wb3: 3, phys7: 1, olymp7: 1 };
+const HARD = { wb1: 1, wb2: 2, wb3: 3, phys7: 3, olymp7: 4 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const data = {};
 const load = ids => Promise.all(ids.map(async b => { if (!data[b]) { const r = await fetch(`data/test/${b}.json`); if (!r.ok) throw new Error('Шалгалтын бодлогыг ачаалж чадсангүй'); data[b] = await r.json(); } }));
@@ -17,16 +18,25 @@ const code = (b, key) => { const [d, k] = key.split('-').map(Number); return (BO
 const decode = n => ({ b: BOOKS[Math.floor(n / 1e5) - 1], day: Math.floor(n / 1e3) % 100, key: `${Math.floor(n / 1e3) % 100}-${n % 1e3}` });
 const booksOf = rows => [...new Set(rows.flatMap(r => (r.tq || []).map(n => decode(n).b)))].filter(b => BOOKS.includes(b));
 const item = n => { const c = decode(n); return data[c.b]?.[c.key]; };
+const same = n => [n, ...(item(n)?.k || []).map(k => code(decode(n).b, k))]; // ижил асуулттай бодлогууд
 const ALPH = '0123456789+-*/(),=;|~', BASE = ALPH.length + 1, CH = 11;
 function pack(s) { const out = []; for (let i = 0; i < s.length; i += CH) { let n = 0; for (const c of s.slice(i, i + CH)) n = n * BASE + ALPH.indexOf(c) + 1; out.push(n); } return out; }
 function unpack(a) { return (a || []).map(n => { let s = ''; while (n > 0) { s = (ALPH[n % BASE - 1] || '') + s; n = Math.floor(n / BASE); } return s; }).join(''); }
 const plain = s => String(s || '').replace(/[×·xXхХ]/g, '*').replace(/[:÷]/g, '/').replace(/[−–—]/g, '-').replace(/\./g, ',').replace(/[^0-9+\-*/(),]/g, '');
 const pretty = s => String(s || '').replace(/\*/g, '×').replace(/\//g, ':').replace(/-/g, '−');
-const spaced = s => pretty(s).replace(/\s*([+−×:])\s*/g, ' $1 ');
+const spaced = s => /^[\d,]*\([\d,]*$/.test(s || '') ? s.replace('(', ' ? ') : pretty(s).replace(/\s*([+−×:])\s*/g, ' $1 ');
 const numTxt = v => String(v).replace('.', ',');
 // {own: 0|1, L: [[үйлдэл, хариу]…]} ↔ "~a=b;c=d"
 const enc = A => A.map(a => (a.own ? '~' : '') + a.L.map(l => plain(l[0]) + '=' + plain(l[1])).join(';')).join('|');
 const dec = s => s.split('|').map(t => ({ own: t[0] === '~' ? 1 : 0, L: t.replace('~', '').split(';').map(l => { const [e, r] = l.split('='); return [e || '', r || '']; }) }));
+
+// Тэмдэг дэлгэцэд бэлэн, хүүхэд зөвхөн тоогоо бичнэ: "(5 + 3) × 2" → (▢ + ▢) × ▢. Нүднүүдийг бөглөсөн үйлдэл болгож хадгална.
+const parts = canon => plain(canon).split(/([\d,]+)/); // тэгш байрлалд тэмдэг, сондгойд тоо
+const boxes = (canon, s) => { const m = new RegExp('^' + parts(canon).map((x, i) => i % 2 ? '([\\d,]*)' : x.replace(/[^\d,]/g, '\\$&')).join('') + '$').exec(plain(s)); return m ? m.slice(1) : parts(canon).filter((_, i) => i % 2).map(() => ''); };
+const join = (canon, B) => B.some(Boolean) ? parts(canon).map((x, i) => i % 2 ? B[(i - 1) / 2] : x).join('') : '';
+// Өөр арга: нэг мөрөнд хоёр тоо, тэмдгийг жагсаалтаас сонгоно. Сонгоогүй тэмдгийг "(" гэж хадгална.
+const pair = s => { const m = /^([\d,]*)([-+*/(])([\d,]*)$/.exec(plain(s)); return m ? [m[1], m[2] === '(' ? '' : m[2], m[3]] : ['', '', '']; };
+const unpair = ([a, o, b]) => a || b || o ? a + (o || '(') + b : '';
 
 /* ---------- Шалгах ---------- */
 // Илэрхийллийг бодно. Буруу бичсэн бол null.
@@ -58,37 +68,45 @@ function grade(it, a) {
   }
   return { ans, ok, pts: Math.round(part * 5) + (ans ? 5 : 0) };
 }
+// Алхмын төлөв: 0 бодоогүй, 1 эхний удаад зөв, 2 хоёр дахь удаад зөв, 3 хоёр удаа алдаж хариуг нь харсан, 4 нэг алдсан. Өөр аргаар бодвол нэг л төлөв.
+const packSt = st => st.reduce((n, x, j) => n + x * 10 ** j, 0), unpackSt = (n, len) => Array.from({ length: len }, (_, j) => Math.floor((n || 0) / 10 ** j) % 10);
+const isDone = x => x > 0 && x < 4, part = x => x === 1 ? 1 : x === 2 ? .5 : 0;
+const stLen = (a, it) => a.own ? 1 : it.s.length;
+const solved = a => a.st.every(isDone);
+function points(it, a) {
+  if (!a.own) return Math.round(a.st.reduce((s, x) => s + part(x), 0) / a.st.length * 5 + part(a.st[a.st.length - 1]) * 5);
+  return part(a.st[0]) ? part(a.st[0]) * 10 : a.st[0] === 3 ? Math.min(4, grade(it, a).pts) : 0;
+}
 const starsOf = sc => Math.round(sc / 10);
 
 /* ---------- Сонгох ---------- */
-// Сул сэдвээс нь: алдсан, сэжүүр, бодолт, «Гацлаа» хэрэглэсэн хувь өндөр сэдэв түрүүлнэ. Өмнөх шалгалтад алдсан, «Гацлаа»-гаар
-// үзсэн бодлого 3 хоногийн дараа дахин ирж болно. Зөв бодсон нь 30 хоног давтагдахгүй.
-function choose(ids, prog, tests, now) {
+// Дэвтэр бүрээс хэдэн бодлого орох вэ: хүндрэл нь шалгалт бүрд ижил
+const MIX = { 4: { wb1: 7, wb2: 3 }, 5: { wb2: 4, wb3: 6 }, 6: { wb3: 6, olymp7: 4 }, 7: { olymp7: 7, phys7: 3 } };
+// Сул сэдвээс нь: алдсан, сэжүүр, бодолт, «Гацлаа» хэрэглэсэн хувь өндөр сэдэв түрүүлнэ. Өмнөх шалгалтад орсон бодлого давтагдахгүй.
+// Бүгдийг нь дуусгасны дараа л алдсанаасаа эхлэн дахин ирнэ. «Гацлаа»-гаар үзсэн бодлого 3 хоног хойшилно.
+function choose(ids, grade, prog, tests, now) {
   const topic = (b, day) => (b.startsWith('wb') ? 'wb' : b) + '|' + day, T = {}, at = k => T[k] ||= { k, tried: 0, bad: 0 };
-  const seen = {};
+  const used = {}, helped = {};
   for (const b of ids) for (const [i, p] of Object.entries(prog[b] || {})) {
     const m = /^(\d+)-(\d+)$/.exec(i); if (!m) continue;
     const bad = p.w || p.h || p.v && p.self == null || p.self === 0 || p.gk, t = at(topic(b, +m[1]));
     if (p.ok || bad) t.tried++; if (bad) t.bad++;
-    if (p.gk?.length) seen[code(b, i)] = { t: Math.max(...p.gk), bad: 1 };
+    if (p.gk?.length) helped[code(b, i)] = Math.max(...p.gk);
   }
-  for (const r of tests) (r.tq || []).forEach((n, i) => { const c = decode(n), bad = (r.tp?.[i] ?? 10) < 7, t = at(topic(c.b, c.day)); t.tried++; if (bad) t.bad++; if (!seen[n] || seen[n].t < r.ok) seen[n] = { t: r.ok || r.ts || 0, bad }; });
+  for (const r of tests) (r.tq || []).forEach((n, i) => { const c = decode(n), bad = (r.tp?.[i] ?? 10) < 7, t = at(topic(c.b, c.day)); t.tried++; if (bad) t.bad++; for (const x of same(n)) used[x] = bad ? 1 : 2; });
   const pool = ids.flatMap(b => Object.entries(data[b]).map(([key, it]) => {
-    const n = code(b, key), t = at(topic(b, +key.split('-')[0]));
-    // Ижил асуулттай аль ч бодлогод «Гацлаа» дарсан бол энэ асуултыг харсан гэсэн үг
-    const s = [n, ...(it.k || []).map(k => code(b, k))].map(x => seen[x]).filter(Boolean).sort((x, y) => y.t - x.t)[0], age = s ? now - s.t : 0;
-    const state = !s ? 1 : s.bad && age >= WAIT ? 0 : age > 30 * DAY ? 2 : 3; // 0 давтах ёстой, 1 шинэ, 2 хуучин, 3 саяхан
-    const want = t.tried ? (t.bad / t.tried > .5 ? 1 : t.bad / t.tried > .2 ? 2 : 3) : 2;
-    return { n, t, state, it, b, o: state * 10 + Math.abs(HARD[b] - want) + Math.random() };
+    const n = code(b, key), L = same(n), was = Math.max(...L.map(x => used[x] || 0)), late = L.some(x => now - (helped[x] || 0) < WAIT);
+    // 0 шинэ, 1 саяхан зааврыг нь үзсэн, 2 шалгалтад алдсан, 3 шалгалтад зөв бодсон
+    return { n, t: at(topic(b, +key.split('-')[0])), b, it, L, o: (was ? 1 + was : late ? 1 : 0) * 10 + Math.random() };
   })).sort((x, y) => x.o - y.o);
   const w = t => (t.tried ? (t.bad + .3) / (t.tried + 1) + .15 : .1) + Math.random() * .12;
-  const order = Object.values(T).filter(t => pool.some(x => x.t === t)).map(t => ({ t, w: w(t) })).sort((a, b) => b.w - a.w).map(x => x.t);
-  const out = [], take = (t, f) => { if (out.length >= N) return; const x = pool.find(x => x.t === t && !out.includes(x) && f(x)); if (x) out.push(x); };
-  const fresh = x => x.state < 3;
-  order.slice(0, 7).forEach(t => take(t, fresh));                   // хамгийн сул 7 сэдвээс нэг нэг
-  order.slice(0, 2).forEach(t => take(t, fresh));                   // хамгийн сул 2-оос дахин нэг
-  order.slice(7).forEach(t => take(t, fresh));                      // бусад сэдвээс
-  for (const f of [fresh, () => true]) for (let i = 0; i < 9 && out.length < N; i++) order.forEach(t => take(t, f));
+  const order = [...new Set(pool.map(x => x.t))].map(t => ({ t, w: w(t) })).sort((a, b) => b.w - a.w).map(x => x.t);
+  const out = [], left = { ...MIX[grade] };
+  // Сул сэдвүүдээс нэг нэгээр нь тойрч авна, нэг сэдвээс 2-оос олныг авахгүй байхыг эрмэлзэнэ
+  for (const [top, quota] of [[10, 1], [20, 1], [30, 1], [10, 0], [20, 0], [99, 0]]) for (let i = 0; i < 3; i++) for (const t of order) {
+    if (out.length >= N) break; if (out.filter(x => x.t === t).length > i) continue;
+    const x = pool.find(x => x.t === t && x.o < top && !out.some(y => y.L.includes(x.n)) && (!quota || left[x.b] > 0)); if (x) { out.push(x); left[x.b]--; }
+  }
   return out.sort((x, y) => HARD[x.b] - HARD[y.b] || x.it.s.length - y.it.s.length).map(x => x.n);
 }
 
@@ -97,17 +115,29 @@ function review(row, open) {
   const A = dec(unpack(row.tx));
   return `<ol class="dt-rev">${(row.tq || []).map((n, i) => {
     const it = item(n), a = A[i] || { own: 0, L: [] }, pts = row.tp?.[i] ?? 0; if (!it) return '';
-    const g = grade(it, a), full = a.L.filter(l => l[0] || l[1]), line = (l, ok) => `<li class="${ok ? 'y' : 'n'}">${ok ? '✓' : '✗'} ${l[0] || l[1] ? `${esc(spaced(l[0])) || '…'} = ${esc(pretty(l[1])) || '…'}` : 'бичээгүй'}</li>`;
-    const mine = a.own ? full.map((l, j) => line(l, g.ok[j])) : it.s.map((_, j) => line(a.L[j] || ['', ''], g.ok[j]));
+    const g = grade(it, a), full = a.L.filter(l => l[0] || l[1]), st = row.tt ? unpackSt(row.tt[i], stLen(a, it)) : null, line = (l, ok, x) => `<li class="${ok ? 'y' : 'n'}">${ok ? '✓' : '✗'} ${l[0] || l[1] ? `${esc(spaced(l[0])) || '…'} = ${esc(pretty(l[1])) || '…'}` : 'бичээгүй'}${x === 2 ? ' <small>2 дахь оролдлогоор</small>' : x === 3 ? ' <small>2 удаа алдсан</small>' : ''}</li>`;
+    const mine = a.own ? full.map((l, j) => line(l, g.ok[j], j === full.length - 1 && st?.[0])) : it.s.map((_, j) => line(a.L[j] || ['', ''], g.ok[j], st?.[j]));
     return `<li class="${pts === 10 ? 'full' : pts >= 5 ? 'half' : 'zero'}"><details${open && pts < 10 ? ' open' : ''}><summary><b>${i + 1}</b><span>${it.q}</span><em>${pts} / 10</em></summary>
       <div class="dt-two"><div><h4>${a.own ? 'Бичсэн бодолт (өөрөөр бодсон)' : 'Бичсэн бодолт'}</h4><ul>${mine.join('') || '<li class="n">бичээгүй</li>'}</ul></div>
-      <div><h4>Зөв бодолт</h4><ul>${it.s.map((s, j) => `<li><small>${j + 1}-р алхам. ${esc(s[0])}</small>${esc(s[1])} = <b>${esc(numTxt(s[2]))}</b></li>`).join('')}</ul><p>Хариу: <b>${esc(numTxt(it.s[it.s.length - 1][2]))}${it.u ? ' ' + esc(it.u) : ''}</b></p></div></div></details></li>`;
+      <div><h4>Зөв бодолт</h4><ul>${it.s.map((s, j) => `<li><small>${j + 1}-р алхам. ${esc(s[0])}</small>${esc(s[1])} = <b>${esc(numTxt(s[2]))}</b>${s[4] ? `<small>${s[4]}</small>` : ''}</li>`).join('')}</ul><p>Хариу: <b>${esc(numTxt(it.s[it.s.length - 1][2]))}${it.u ? ' ' + esc(it.u) : ''}</b></p></div></div></details></li>`;
   }).join('')}</ol>`;
 }
 const isoDay = id => `${+id.slice(4, 6)}/${+id.slice(6, 8)}`;
 
 /* ---------- Дэлгэц ---------- */
-// env: {head, leo, name, ids, prog, get(id), set(id, row), rows(), here(), today(), now(), sync(), done(e)}
+const MISS = 'Энэ алхам буруу байсан. Дахин нэг оролдоорой.';
+// Юун дээр алдсаныг хэлнэ, хариуг нь хэлэхгүй
+function hintStep(s, l) {
+  const c = calc(l[0]), v = c?.v, r = val(l[1]);
+  if (eq(v, s[2])) return 'Тоонууд чинь зөв. Харин тооцоогоо дахин шалгаарай.';
+  if (eq(r, s[2])) return 'Хариу чинь зөв. Харин нүдэнд бичсэн тоонууд чинь энэ хариуг өгөхгүй байна.';
+  return eq(v, r) ? 'Тооцоо чинь зөв. Харин тоонуудаа бодлогоос дахин харж сонгоорой.' : 'Асуултыг дахин уншаад, аль тоог хаана тавихаа бодоорой.';
+}
+function hintOwn(a, g) {
+  const bad = a.L.filter(l => l[0] || l[1]).findIndex((_, i) => !g.ok[i]);
+  return bad >= 0 ? `${bad + 1}-р мөрийн тооцоо буруу байна. Дахин шалгаарай.` : g.ans ? 'Хариу чинь зөв. Яаж олсноо дор хаяж 2 үйлдлээр бичээрэй.' : 'Тооцоо чинь зөв, харин бодлогын хариу өөр. Юуг асуусныг дахин уншаарай.';
+}
+// env: {head, leo, name, ids, prog, get(id), set(id, row), grade, rows(), here(), today(), now(), sync(), done(e)}
 let S = null; // нээлттэй шалгалт: {id, tq, A, at, el, env}
 const view = {
   async show(el, env) {
@@ -116,79 +146,108 @@ const view = {
     if (!env.ids.length) { el.innerHTML = `${env.head}<main class="wrap dt"><section class="panel center"><h1>🎯 Өдрийн шалгалт</h1><p>Чамд одоогоор шалгалтын бодлоготой дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p></section></main>`; return; }
     await load([...new Set([...env.ids, ...booksOf(env.rows().map(x => x[1]))])]); if (!env.here()) return;
     if (row?.ok) return this.result(el, env, id, row);
-    if (row?.tq?.length) return this.begin(el, env, id, row);
+    // Дуусгаагүй байхад анги нь өөрчлөгдсөн бол ангийнх нь шинэ шалгалтаар солино
+    const mine = r => r?.tq?.length && (r.ok || (r.tg ? r.tg === env.grade : r.tq.every(n => env.ids.includes(decode(n).b))));
+    if (mine(row)) return this.begin(el, env, id, row);
     const past = env.rows().filter(([, r]) => r.ok).slice(-7);
-    el.innerHTML = `${env.head}<main class="wrap dt"><section class="panel dt-in"><div class="hero-leo">${env.leo}</div><h1>🎯 Өдрийн шалгалт</h1>
+    el.innerHTML = `${env.head}<main class="wrap dt"><section class="panel dt-in"><div class="hero-leo">${env.leo}</div><h1>🎯 Өдрийн шалгалт</h1><p class="dt-gr">${env.grade}-р анги</p>
       <p><b>10 бодлого, 100 оноо.</b> Өдөрт нэг удаа өгнө.</p>
-      <ol><li>Заавар дагаад алхам бүрд <b>үйлдлээ, хариугаа</b> хоёуланг нь бич.</li><li>Өөр аргаар бодсон бол «Би өөрөөр бодсон» гэж дараад өөрийнхөө үйлдлүүдийг бич.</li><li>Алхам зөв бол хариу чинь буруу байсан ч оноо авна.</li><li>Зөв, буруу нь шалгалтаа дуусгасны дараа харагдана. 10 оноо бүр <b>1 ⭐</b>.</li></ol>
+      <ol><li>Алхам бүрийн хоосон нүдэнд <b>зөвхөн тоогоо</b> бичээд «Шалгах» дар. Тэмдэг нь бэлэн байгаа.</li><li>Алдвал <b>дахин нэг оролдоно</b>, тал оноо авна. Дараа нь зөвийг нь тайлбарлаж өгнө.</li><li>Өөр аргаар бодсон бол «Би өөрөөр бодсон» гэж дараад тоогоо бичиж, тэмдгээ сонго.</li><li>10 оноо бүр <b>1 ⭐</b>. Яарах хэрэггүй, ойлгож бодоорой.</li></ol>
       <div class="dt-ex" aria-label="Жишээ"><small>Жишээ. 3 хайрцагт 12, 12 алим байв. 6-г нь идэв. Хэдэн алим үлдсэн бэ?</small><p>1-р алхам. Нийт алим: <b>3 × 12</b> = <b>36</b></p><p>2-р алхам. Үлдсэн алим: <b>36 − 6</b> = <b>30</b></p></div>
       <button class="btn pri" id="dtgo">Шалгалтаа эхлэх ▶</button></section>${past.length ? `<section class="panel"><h2>Өмнөх шалгалтууд</h2><div class="dt-past">${past.map(([i, r]) => `<div><i style="height:${Math.max(4, r.sc * .7)}px"></i><b>${r.sc}</b><small>${isoDay(i)}</small></div>`).join('')}</div></section>` : ''}</main>`;
     el.querySelector('#dtgo').onclick = async e => {
       e.target.disabled = true; await env.sync(); // өөр төхөөрөмж дээр эхэлсэн, өгсөн эсэхийг эхлээд шалгана
       if (!env.here()) return;
-      const r = env.get(id); if (r?.tq?.length) return this.show(el, env);
-      const tq = choose(env.ids, env.prog(), env.rows().map(x => x[1]).filter(x => x.ok), env.now());
+      const r = env.get(id); if (mine(r)) return this.show(el, env);
+      const tq = choose(env.ids, env.grade, env.prog(), env.rows().map(x => x[1]).filter(x => x.ok), env.now());
       const tb = tq.flatMap(n => { const c = decode(n); return c.b === 'olymp7' ? [] : [n, ...(item(n).k || []).map(k => code(c.b, k))]; });
-      const row = { tq, tb: [...new Set(tb)], ts: env.now() }; env.set(id, row); this.begin(el, env, id, row);
+      const row = { tq, tb: [...new Set(tb)], ts: env.now(), tg: env.grade }; env.set(id, row); this.begin(el, env, id, row);
     };
   },
   begin(el, env, id, row) {
     const old = row.tx ? dec(unpack(row.tx)) : [];
-    const A = row.tq.map((n, i) => { const len = item(n).s.length, o = old[i]; if (o?.own) return o; return { own: 0, L: Array.from({ length: len }, (_, j) => o?.L[j] || ['', '']) }; });
-    S = { id, tq: row.tq, A, at: 0, el, env }; const i = A.findIndex(a => !this.filled(a)); S.at = i < 0 ? N - 1 : i;
+    const A = row.tq.map((n, i) => { const len = item(n).s.length, o = old[i]; const st = L => unpackSt(row.tt?.[i], L); if (o?.own) return { ...o, st: st(1) }; return { st: st(len), own: 0, L: Array.from({ length: len }, (_, j) => o?.L[j] || ['', '']) }; });
+    S = { id, tq: row.tq, A, at: 0, el, env }; const i = A.findIndex(a => !solved(a)); S.at = i < 0 ? N - 1 : i;
     this.draw();
   },
-  filled: a => a.L.some(l => l[0] || l[1]) && a.L.every(l => a.own ? !l[0] === !l[1] : l[0] && l[1]),
+  // Шалгаж болохоор бүрэн бичсэн үү. Өөр аргад хоосон мөр байж болно.
+  ready: (a, it, j) => a.own ? a.L.some(l => l[1]) && a.L.every(l => !l[0] && !l[1] || l[1] && pair(l[0]).every(Boolean)) : !!a.L[j][1] && boxes(it.s[j][1], a.L[j][0]).every(Boolean),
   save(now) {
     const s = S; clearTimeout(this.timer);
-    const put = () => { const r = s.env.get(s.id); if (r?.ok) return; s.env.set(s.id, { ...r, tq: s.tq, tx: pack(enc(s.A)) }); };
+    const put = () => { const r = s.env.get(s.id); if (r?.ok) return; s.env.set(s.id, { ...r, tq: s.tq, tx: pack(enc(s.A)), tt: s.A.map(a => packSt(a.st)) }); };
     if (now) put(); else this.timer = setTimeout(put, 500);
   },
   leave() { if (S) { this.save(true); S = null; } document.body.classList.remove('dt-on'); },
   draw(focus) {
-    const { el, env, tq, A, at } = S, it = item(tq[at]), a = A[at], n = a.L.length;
-    document.body.classList.add('dt-on');
-    const row = (l, j) => `<li><label class="dt-p"><b>${j + 1}-р алхам.</b> ${a.own ? (j === n - 1 && j ? 'Сүүлийн үйлдэл, хариу' : 'Үйлдэл') : esc(it.s[j][0])}</label>
-      <div class="dt-l"><input data-j="${j}" data-f="0" value="${esc(pretty(l[0]))}" placeholder="үйлдэл" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" aria-label="${j + 1}-р алхмын үйлдэл"><span>=</span><input data-j="${j}" data-f="1" value="${esc(pretty(l[1]))}" placeholder="хариу" inputmode="none" autocomplete="off" spellcheck="false" maxlength="8" aria-label="${j + 1}-р алхмын хариу"></div></li>`;
-    el.innerHTML = `${env.head}<main class="wrap dt"><nav class="dt-dots" aria-label="Бодлогууд">${A.map((x, i) => `<button data-go="${i}" class="${i === at ? 'on' : ''}${this.filled(x) ? ' f' : x.L.some(l => l[0] || l[1]) ? ' h' : ''}" aria-label="${i + 1}-р бодлого" ${i === at ? 'aria-current="step"' : ''}>${i + 1}</button>`).join('')}</nav>
-      <section class="panel dt-q"><span class="tag">Бодлого ${at + 1} / ${N}</span><p class="q">${it.q}</p>
-      <ol class="dt-s">${a.L.map(row).join('')}</ol>
-      ${a.own ? `<div class="dt-own">${n < 6 ? '<button class="btn sm" data-add>+ Алхам нэмэх</button>' : ''}<button class="linkbtn" data-own="0">Заавраар бодъё</button></div>` : '<button class="linkbtn" data-own="1">✍️ Би өөрөөр бодсон</button>'}
-      <p class="dt-n" id="dtn" role="status"></p>
-      <div class="dt-nav"><button class="btn" data-go="${at - 1}" ${at ? '' : 'disabled'}>‹ Өмнөх</button>${at < N - 1 ? `<button class="btn pri" data-go="${at + 1}">Дараах ›</button>` : ''}<button class="btn ok" data-end>Дуусгах ✓</button></div><div id="dtc"></div></section></main>
-      <div class="dt-pad" role="group" aria-label="Тооны товчлуур">${['7', '8', '9', ':', '⌫', '4', '5', '6', '×', '(', '1', '2', '3', '−', ')', '0', ',', '=', '+', '↵'].map(k => `<button data-k="${k}" class="${/[\d,]/.test(k) ? '' : k === '↵' || k === '=' ? 'go' : 'op'}" aria-label="${{ '⌫': 'Арилгах', '↵': 'Дараагийн нүд', ':': 'Хуваах', '×': 'Үржих', '−': 'Хасах', '+': 'Нэмэх', '=': 'Тэнцүү, хариу руу' }[k] || k}">${k}</button>`).join('')}</div>`;
+    const { el, env, tq, A, at } = S, it = item(tq[at]), a = A[at], n = a.L.length, fin = solved(a), cur = a.own ? -1 : a.st.findIndex(x => !isDone(x)), all = A.every(solved);
+    document.body.classList.toggle('dt-on', !fin);
+    const box = (j, f, v, name) => `<input data-j="${j}" data-f="${f}" value="${esc(v)}" inputmode="none" autocomplete="off" spellcheck="false" maxlength="${f === 'r' ? 8 : 7}" class="${f === 'r' ? 'r' : ''}" aria-label="${j + 1}-р алхам, ${name}">`;
+    const sign = (j, o) => `<select data-j="${j}" data-f="o" aria-label="${j + 1}-р алхам, үйлдлийн тэмдэг"><option value="">?</option>${[['+', '+'], ['-', '−'], ['*', '×'], ['/', ':']].map(([v, t]) => `<option value="${v}" ${v === o ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const head = (j, t) => `<div class="dt-p"><b>${j + 1}-р алхам.</b> ${t}</div>`, tip = t => t ? `<p class="dt-tip">💡 ${t}</p>` : '';
+    const eqn = (l, cls, mark) => `<p class="dt-done ${cls}">${mark} ${esc(spaced(l[0]))} = <b>${esc(l[1])}</b></p>`;
+    const row = (l, j) => {
+      if (a.own) { const B = pair(l[0]); return `<li>${head(j, j === n - 1 && j ? 'Сүүлийн үйлдэл, хариу' : 'Үйлдэл')}${fin ? (l[1] ? eqn(l, works(l, l[0]) ? 'y' : 'n', works(l, l[0]) ? '✓' : '✗') : '') : `<div class="dt-l">${box(j, 0, B[0], '1-р тоо')}${sign(j, B[1])}${box(j, 2, B[2], '2-р тоо')}<span class="dt-eq">= ${box(j, 'r', l[1], 'хариу')}</span></div>`}</li>`; }
+      const s = it.s[j], x = a.st[j];
+      if (isDone(x)) return `<li class="ok">${head(j, esc(s[0]))}${x === 3 ? eqn(l, 'n', '✗') + eqn([s[1], numTxt(s[2])], 'y', 'Зөв нь:') : eqn(l, 'y', '✓')}${s[4] ? `<p class="dt-why">${s[4]}</p>` : ''}</li>`;
+      if (j !== cur) return `<li class="lock">${j + 1}-р алхам</li>`; // дараагийн алхмын заавар өмнөх хариуг хэлж болзошгүй
+      let k = 0; const B = boxes(s[1], l[0]);
+      return `<li>${tip(s[3])}${head(j, esc(s[0]))}<div class="dt-l">${parts(s[1]).map((x, i) => i % 2 ? box(j, k, B[k++], `${k}-р тоо`) : x && `<span>${esc(pretty(x))}</span>`).join('')}<span class="dt-eq">= ${box(j, 'r', l[1], 'хариу')}</span></div></li>`;
+    };
+    const missed = a.own ? a.st[0] === 4 : a.st[cur] === 4, pts = points(it, a);
+    const teach = a.own && a.st[0] === 3 ? `<div class="dt-why"><b>Зөв бодолт</b>${it.s.map((s, j) => `<br>${j + 1}. ${esc(s[0])} ${esc(s[1])} = <b>${esc(numTxt(s[2]))}</b>`).join('')}</div>` : '';
+    el.innerHTML = `${env.head}<main class="wrap dt"><nav class="dt-dots" aria-label="Бодлогууд">${A.map((x, i) => `<button data-go="${i}" class="${i === at ? 'on' : ''}${solved(x) ? ' f' : x.st.some(Boolean) || x.L.some(l => l[0] || l[1]) ? ' h' : ''}" aria-label="${i + 1}-р бодлого${solved(x) ? ', дууссан' : ''}" ${i === at ? 'aria-current="step"' : ''}>${i + 1}</button>`).join('')}</nav>
+      <section class="panel dt-q"><span class="tag">${env.grade}-р анги · Бодлого ${at + 1} / ${N}</span><p class="q">${it.q}</p>
+      <ol class="dt-s">${a.L.map(row).join('')}</ol>${teach}
+      <p class="dt-fb${a.msg || missed ? ' on' : ''}" id="dtf" role="status">${a.msg || (missed ? MISS : '')}</p>
+      ${fin ? `<p class="dt-fin" tabindex="-1">${pts === 10 ? '🎉 Бүгд зөв!' : pts >= 5 ? '👍 Сайн байна!' : '💪 Дээрх тайлбарыг нэг уншаад цаашаа яв.'} <b>${pts} / 10 оноо</b></p>` : `<button class="btn pri dt-chk" data-chk>Шалгах</button>
+      <div class="dt-own">${a.own ? `${n < 6 ? '<button class="btn sm" data-add>+ Алхам нэмэх</button>' : ''}${a.st[0] ? '' : '<button class="linkbtn" data-own="0">Заавраар бодъё</button>'}` : a.st.some(Boolean) ? '' : '<button class="linkbtn" data-own="1">✍️ Би өөрөөр бодсон</button>'}</div>`}
+      <div class="dt-nav"><button class="btn" data-go="${at - 1}" ${at ? '' : 'disabled'}>‹ Өмнөх</button>${at < N - 1 ? `<button class="btn${fin ? ' pri' : ''}" data-go="${at + 1}">Дараах ›</button>` : ''}${all || at === N - 1 ? '<button class="btn ok" data-end>Дуусгах ✓</button>' : ''}</div><div id="dtc"></div></section></main>
+      ${fin ? '' : `<div class="dt-pad" role="group" aria-label="Тооны товчлуур">${['7', '8', '9', '⌫', '4', '5', '6', ',', '1', '2', '3', '↵', '0'].map(k => `<button data-k="${k}" class="${k === '↵' ? 'go' : k === '⌫' ? 'op' : k === '0' ? 'zero' : ''}" aria-label="${{ '⌫': 'Арилгах', '↵': 'Дараагийн нүд, шалгах', ',': 'Таслал' }[k] || k}">${k}</button>`).join('')}</div>`}`;
     const ins = [...el.querySelectorAll('.dt-l input')];
-    const next = i => { const x = ins[ins.indexOf(i) + 1]; if (x) x.focus(); else { const b = el.querySelector(at < N - 1 ? `.dt-nav [data-go="${at + 1}"]` : '[data-end]'); b.focus(); } };
-    const put = i => { a.L[+i.dataset.j][+i.dataset.f] = plain(i.value); this.save(); };
+    const next = i => { const x = ins[ins.indexOf(i) + 1]; if (x) x.focus(); else check(); };
+    const say = t => { const f = el.querySelector('#dtf'); f.textContent = t; f.className = 'dt-fb on'; };
+    const check = () => {
+      if (!this.ready(a, it, cur)) { const x = ins.find(i => !i.value && (!a.own || a.L[+i.dataset.j].some(Boolean))) || el.querySelector('.dt-l select'); say(a.own ? 'Тоо, тэмдэг, хариугаа бүрэн бичээрэй.' : 'Хоосон нүдээ бөглөөрэй.'); x?.focus(); return; }
+      const j = a.own ? 0 : cur, g = grade(it, a), right = a.own ? g.pts === 10 : g.ok[j], again = a.st[j] === 4;
+      a.st[j] = right ? (again ? 2 : 1) : again ? 3 : 4;
+      a.msg = right ? '' : again ? '' : a.own ? hintOwn(a, g) : hintStep(it.s[j], a.L[j]);
+      this.save(true); this.draw(); const f = el.querySelector('.dt-fin');
+      if (f) { f.focus({ preventScroll: true }); f.scrollIntoView({ block: 'nearest' }); } else { const t = el.querySelector('.dt-l input'); t.focus({ preventScroll: true }); if (right || again) t.closest('li').scrollIntoView({ block: 'center' }); else t.select(); }
+    };
+    if (!fin) el.querySelector('[data-chk]').onclick = check;
+    const put = e => {
+      const j = +e.dataset.j, all = [...el.querySelectorAll(`.dt-l [data-j="${j}"]`)], B = all.filter(x => x.dataset.f !== 'r').map(x => x.value);
+      a.L[j] = [a.own ? unpair(B) : join(it.s[j][1], B), all.find(x => x.dataset.f === 'r').value]; this.save();
+    };
+    el.querySelectorAll('.dt-l select').forEach(x => { x.onchange = () => put(x); });
     ins.forEach(i => {
       i.onfocus = () => { S.cur = i; };
-      i.oninput = () => { if (i.value.includes('=')) { i.value = pretty(plain(i.value.split('=')[0])); put(i); if (i.dataset.f === '0') next(i); return; } const c = i.selectionStart, v = pretty(plain(i.value)), cut = i.value.length - v.length; if (v !== i.value) { i.value = v; i.setSelectionRange(c - cut, c - cut); } put(i); };
-      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); next(i); } };
+      i.oninput = () => { const v = i.value.replace(/\./g, ',').replace(/[^\d,]/g, ''); if (v !== i.value) { const c = i.selectionStart - (i.value.length - v.length); i.value = v; i.setSelectionRange(c, c); } put(i); };
+      // Компьютерийн гараар тэмдэг, = эсвэл зай дарвал дараагийн нүд рүү шилжинэ
+      i.onkeydown = e => { if (e.key === 'Enter' || /^[-+*\/:=x×÷ ]$/i.test(e.key)) { e.preventDefault(); next(i); } };
     });
-    // Дэлгэцийн товчлуур: утасны гар гарч ирж бодлогыг халхлахгүй, × : тэмдэг шууд дарагдана
-    const pad = el.querySelector('.dt-pad'); pad.onpointerdown = e => e.preventDefault();
-    pad.onclick = e => {
+    // Дэлгэцийн тооны товчлуур: утасны гар гарч ирж бодлогыг халхлахгүй
+    const pad = el.querySelector('.dt-pad'); if (pad) pad.onpointerdown = e => e.preventDefault();
+    if (pad) pad.onclick = e => {
       const k = e.target.closest('[data-k]')?.dataset.k, i = S.cur && ins.includes(S.cur) ? S.cur : ins[0]; if (!k || !i) return;
       if (document.activeElement !== i) i.focus();
       if (k === '↵') return next(i);
-      if (k === '=') { if (i.dataset.f === '0') next(i); return; }
       const s = i.selectionStart ?? i.value.length, t = i.selectionEnd ?? s;
       if (k === '⌫') { const f = s === t ? Math.max(0, s - 1) : s; i.setRangeText('', f, t, 'end'); } else if (i.value.length - (t - s) < i.maxLength) i.setRangeText(k, s, t, 'end');
       put(i);
     };
     const go = i => { this.save(true); S.at = i; S.cur = null; this.draw(true); };
     el.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(+b.dataset.go); });
-    const add = el.querySelector('[data-add]'); if (add) add.onclick = () => { a.L.push(['', '']); this.save(true); this.draw(); [...el.querySelectorAll('.dt-l input')].at(-2).focus(); };
-    el.querySelector('[data-own]').onclick = e => {
-      const own = +e.target.dataset.own, L = a.L.filter(l => l[0] || l[1]), len = it.s.length;
-      if (!own && L.length > len) return void (el.querySelector('#dtn').textContent = `Заавар ${len} алхамтай. Эхлээд илүү мөрөө арилгаарай.`);
-      a.own = own; a.L = own ? [...L, ['', ''], ['', '']].slice(0, Math.max(2, L.length)) : Array.from({ length: len }, (_, j) => L[j] || ['', '']);
+    const add = el.querySelector('[data-add]'); if (add) add.onclick = () => { a.L.push(['', '']); this.save(true); this.draw(); [...el.querySelectorAll('.dt-l input')].at(-3).focus(); };
+    const sw = el.querySelector('[data-own]'); if (sw) sw.onclick = e => {
+      const own = +e.target.dataset.own, old = a.L; // нөгөө хэлбэрээр бичсэн нь буцаж ороход хэвээр
+      a.L = a.alt || Array.from({ length: own ? 2 : it.s.length }, () => ['', '']); a.alt = old; a.own = own; a.st = Array(stLen(a, it)).fill(0); a.msg = '';
       this.save(true); this.draw(true);
     };
-    el.querySelector('[data-end]').onclick = () => {
-      this.save(true); const left = A.map((x, i) => this.filled(x) ? 0 : i + 1).filter(Boolean), c = el.querySelector('#dtc');
-      c.innerHTML = `<div class="warn" role="alertdialog" aria-label="Шалгалт дуусгах">${left.length ? `<b>Дутуу бодлого: ${left.join(', ')}.</b> ` : ''}Дуусгасны дараа хариугаа засах боломжгүй. Дуусгах уу?<div class="btns"><button class="btn" data-no>Үгүй, үргэлжлүүлье</button><button class="btn ok" data-yes>Тийм, дуусгая</button></div></div>`;
-      c.querySelector('[data-no]').onclick = () => { c.innerHTML = ''; if (left.length) go(left[0] - 1); };
+    const end = el.querySelector('[data-end]'); if (end) end.onclick = () => {
+      this.save(true); const left = A.map((x, i) => solved(x) ? 0 : i + 1).filter(Boolean), c = el.querySelector('#dtc'); if (!left.length) return this.finish();
+      c.innerHTML = `<div class="warn" role="alertdialog" aria-label="Шалгалт дуусгах"><b>Дутуу бодлого: ${left.join(', ')}.</b> Дуусгавал эдгээрийг цаашаа бодох боломжгүй. Дуусгах уу?<div class="btns"><button class="btn" data-no>Үгүй, үргэлжлүүлье</button><button class="btn ok" data-yes>Тийм, дуусгая</button></div></div>`;
+      c.querySelector('[data-no]').onclick = () => { go(left[0] - 1); };
       c.querySelector('[data-yes]').onclick = () => this.finish();
       c.scrollIntoView({ block: 'center' }); c.querySelector('[data-no]').focus({ preventScroll: true });
     };
@@ -197,8 +256,8 @@ const view = {
   finish() {
     const { id, tq, A, el, env } = S; clearTimeout(this.timer);
     if (env.get(id)?.ok) { S = null; return this.show(el, env); }
-    const tp = tq.map((n, i) => grade(item(n), A[i]).pts), sc = tp.reduce((a, b) => a + b, 0), old = env.get(id) || {};
-    const row = { tq, tx: pack(enc(A)), tp, sc, ts: old.ts || env.now(), ok: Date.now(), e: starsOf(sc) };
+    const tp = tq.map((n, i) => points(item(n), A[i])), sc = tp.reduce((a, b) => a + b, 0), old = env.get(id) || {};
+    const row = { tq, tx: pack(enc(A)), tt: A.map(a => packSt(a.st)), tp, sc, ts: old.ts || env.now(), ...(old.tg ? { tg: old.tg } : {}), ok: Date.now(), e: starsOf(sc) };
     S = null; env.set(id, row); this.result(el, env, id, row, true); env.done(row.e);
   },
   result(el, env, id, row, fresh) {
@@ -210,5 +269,5 @@ const view = {
     if (fresh) { scrollTo(0, 0); el.querySelector('h1').focus({ preventScroll: true }); }
   }
 };
-window.DTest = { BOOKS, load, booksOf, view, review, choose, grade, calc, pack, unpack, enc, dec, decode, code, isoDay, busy: () => !!S, data };
+window.DTest = { BOOKS, load, booksOf, view, review, choose, grade, points, calc, boxes, parts, pack, unpack, enc, dec, decode, code, isoDay, busy: () => !!S, data };
 })();

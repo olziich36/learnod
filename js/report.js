@@ -77,7 +77,7 @@ const stuckHtml = s => s.n ? `<section class="wk-gz"><h2>🆘 «Гацлаа» �
 function testsHtml(R, w) {
   const L = R.tests.filter(r => weekOf(r.ok) === w); if (!L.length) return '';
   return `<section class="wk-dt"><h2>🎯 Өдрийн шалгалт</h2><p><b>${L.length}</b> шалгалт өгсөн, дунджаар <b>${Math.round(sum(L, r => r.sc) / L.length)}</b> / 100 оноо. Өдрийг нь дарж бичсэн бодолтыг нь хараарай.</p>
-    ${L.map(r => `<details><summary><b>${WD[ubDay(r.ok) + 3 - w * 7]}, ${dm(ubDay(r.ok))}</b><span>${r.sc} / 100 оноо</span><span>${r.tp.filter(p => p === 10).length} / 10 бүрэн зөв</span></summary>${R.testHtml(r)}</details>`).join('')}</section>`;
+    ${L.map(r => `<details><summary><b>${WD[ubDay(r.ok) + 3 - w * 7]}, ${dm(ubDay(r.ok))}</b><span>${r.tg ? r.tg + '-р анги, ' : ''}${r.sc} / 100 оноо</span><span>${r.tp.filter(p => p === 10).length} / 10 бүрэн зөв</span></summary>${R.testHtml(r)}</details>`).join('')}</section>`;
 }
 
 function mistakes(a, hasP) {
