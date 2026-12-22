@@ -208,12 +208,17 @@ const FIRST_DAY = ubDay(Date.UTC(2026, 11, 22));
 const began = d => !!(d && (d.ok || d.w || d.h || d.v || d.pk));
 // s: анх оролдсон цаг. Хуучин бичлэгт байхгүй тул бусад цагаас нь тооцно.
 const startOf = d => { if (d.s) return d.s; const L = [d.ok, d.h, d.v, (d.at || [])[0]].filter(Boolean); return L.length ? Math.min(...L) : d.f || d.u || 0; };
+// Хүүхэд бүрийн эхний FREE бодлого өдрийн хязгааргүй, түүнээс хойш өдөрт dayLimit.
+const FREE = 450;
+function allUsed(all) { let n = 0; for (const b in all) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
+const freeLeft = () => Math.max(0, FREE - allUsed(Prog.data));
+const overUsed = () => Math.min(dayUsed(Prog.data), Math.max(0, allUsed(Prog.data) - FREE)); // өнөөдөр чөлөөт тооноос цааш эхэлсэн нь
 function dayUsed(all) {
   const t = ubDay(now()); let n = 0;
   for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
   return n;
 }
-const dayLeft = () => { const n = Data.dayLimit(); return n ? Math.max(0, n - dayUsed(Prog.data)) : Infinity; };
+const dayLeft = () => { const n = Data.dayLimit(); return n ? Math.max(ubDay(now()) === FIRST_DAY ? n - dayUsed(Prog.data) : 0, freeLeft() || Math.max(0, n - overUsed())) : Infinity; };
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
 const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
 const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй!`;
@@ -596,7 +601,9 @@ function contBtn(books) {
 }
 function dayCard() {
   const max = Data.dayLimit(); if (!max) return '';
-  const n = dayUsed(Prog.data), left = Math.max(0, max - n);
+  const free = freeLeft(), first = ubDay(now()) === FIRST_DAY;
+  if (free && !first) return `<section class="daycard"><b>📅 Эхний ${FREE} бодлого: ${FREE - free} / ${FREE}</b><div class="mini"><i style="width:${(FREE - free) / FREE * 100}%"></i></div><small>Энэ хүртэл өдрийн хязгааргүй. Дараа нь өдөрт ${max} шинэ бодлого. Яарах хэрэггүй, сайн бодоорой.</small></section>`;
+  const n = first ? dayUsed(Prog.data) : overUsed(), left = dayLeft();
   return `<section class="daycard${left ? '' : ' full'}"><b>📅 Өнөөдөр: ${n} / ${max} шинэ бодлого</b><div class="mini"><i style="width:${Math.min(100, n / max * 100)}%"></i></div><small>${left ? 'Яарах хэрэггүй, сайн бодоорой. Алдаагаа засахад хязгаарт тооцогдохгүй.' : fullText()}</small></section>`;
 }
 function viewHome() {
