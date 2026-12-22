@@ -211,7 +211,7 @@ header .wrap{position:relative;z-index:1}
 .theory{border:0;background:linear-gradient(160deg,#eaf1ff,#fff);box-shadow:0 4px 14px rgba(37,99,217,.10)}
 .theory h4{margin:12px 0 4px;color:#3b3f8f}
 .theory .fun{background:var(--sunl);border-radius:12px;padding:8px 12px}
-img.fx{vertical-align:middle;max-width:100%;margin:0 .1em}
+img.fx{vertical-align:middle;width:auto;max-width:100%;object-fit:contain;margin:0 .1em}
 .dm{text-align:center;margin:6px 0;overflow-x:auto}
 .dm img.fx{vertical-align:baseline}
 img.fig{max-width:100%;height:auto;margin:6px auto;display:inline-block}
