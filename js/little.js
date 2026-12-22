@@ -1,0 +1,191 @@
+/* IQ тоглоом — 5 настай хүүхдийн зурагтай даалгавар (data/iq5.json).
+   Уншиж чадахгүй хүүхдэд зориулсан: тоглоом бүр хөдөлгөөнт жишээгээр эхэлнэ,
+   нэг дэлгэцэд нэг даалгавар, буруу дарахад од хасагдахгүй.
+   window.Little.view(app, parts, store) — store: { get(key), set(key, data), name, home } */
+(() => {
+'use strict';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pref = { get mute() { try { return localStorage.getItem('mt_mute') === '1'; } catch (e) { return false; } }, set mute(v) { try { localStorage.setItem('mt_mute', v ? '1' : '0'); } catch (e) {} } };
+
+/* ---------- Дуу ---------- */
+let AC = null;
+function tone(notes, type = 'sine', vol = .16) {
+  if (pref.mute) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    notes.forEach(([f, at, len]) => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + at; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + len + .02); });
+  } catch (e) {}
+}
+const snd = { tap: () => tone([[520, 0, .12]]), good: () => tone([[523, 0, .2], [659, .11, .2], [784, .22, .35]], 'triangle'), no: () => tone([[260, 0, .2], [220, .13, .25]]), win: () => tone([[523, 0, .2], [659, .14, .2], [784, .28, .2], [1047, .42, .6]], 'triangle') };
+// Төхөөрөмж дээр монгол хоолой байвал даалгаврыг уншина (жишээ нь Edge). Байхгүй бол том хүн уншиж өгнө.
+const voice = () => { try { return speechSynthesis.getVoices().find(v => /^mn/i.test(v.lang)); } catch (e) { return null; } };
+function speak(t) {
+  if (pref.mute) return; const v = voice(); if (!v) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = v; u.lang = v.lang; u.rate = .9; speechSynthesis.speak(u);
+}
+const hush = () => { try { speechSynthesis.cancel(); } catch (e) {} };
+
+/* ---------- Зураг ---------- */
+const COL = { red: '#f0483e', blue: '#3b82f6', yellow: '#ffc21a', green: '#2fae66' };
+// Өгөгдөл доторх зураг: бэлэн SVG/HTML ('<' гэж эхэлнэ), тусгай тэмдэглэгээ (nd, op, z, sil), эсвэл эможи.
+function pic(t) {
+  if (t[0] === '<') return t;
+  const p = t.split(':');
+  switch (p[0]) {
+    case 'nd': return `<span class="lt-nd"><b>${esc(p[1])}</b><span>${'<i></i>'.repeat(+p[1])}</span></span>`;
+    case 'op': return `<b class="lt-op${p[1] === '?' ? ' q' : ''}">${esc(p[1])}</b>`;
+    case 'z': return `<span class="lt-e" style="font-size:${p[2] / 100}em">${p[1]}</span>`;
+    case 'sil': return `<span class="lt-e lt-sil">${p[1]}</span>`;
+  }
+  return `<span class="lt-e">${esc(t)}</span>`;
+}
+
+/* ---------- Даалгаврын төрлүүд: K[kind](el, pr, api) ---------- */
+// api: ok() зөв дуусгасан, bad(i) буруу дарсан, later(fn, ms) дэлгэц хэвээр байвал ажиллана
+const shake = b => { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); };
+const optBtn = (t, i, lab = '') => `<button class="lt-opt" data-i="${i}"${lab ? ` aria-label="${esc(lab)}"` : ''}>${pic(t)}</button>`;
+const K = {
+  choose(el, pr, api) {
+    const ana = pr.stage[0] === 'ana', st = ana ? pr.stage.slice(1).concat('op:?') : pr.stage;
+    el.innerHTML = `${!st.length ? '' : ana ? `<div class="lt-ana">${pic(st[0])}<b>➜</b>${pic(st[1])}${pic(st[2])}<b>➜</b>${pic(st[3])}</div>` : `<div class="lt-stage${st.length > 4 ? ' seq' : ''}">${st.map(pic).join('')}</div>`}<div class="lt-opts${pr.pics.length % 2 ? '' : pr.pics.length === 4 && /lt-sud/.test(st[0]) ? ' four' : ' two'}">${pr.pics.map((t, i) => optBtn(t, i, pr.choices[i])).join('')}</div>`;
+    let miss = 0;
+    el.querySelectorAll('.lt-opt').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i;
+      if (i === pr.answer) { b.classList.add('yes'); const q = el.querySelector('.lt-op.q'), h = el.querySelector('.lt-sud .q'); if (q) q.outerHTML = `<span class="lt-in">${pic(pr.pics[i])}</span>`; if (h) { h.innerHTML = pic(pr.pics[i]); h.classList.add('in'); } return api.ok(); }
+      shake(b); b.classList.add('off'); b.disabled = true; api.bad(i);
+      if (++miss >= 2 || pr.pics.length < 3) el.querySelector(`.lt-opt[data-i="${pr.answer}"]`).classList.add('help');
+    });
+  },
+  spot(el, pr, api) {
+    let miss = 0;
+    el.innerHTML = `<div class="lt-row" style="--c:${pr.row.length}">${pr.row.map((t, i) => optBtn(t, i, `${i + 1}`)).join('')}</div>`;
+    el.querySelectorAll('.lt-opt').forEach(b => b.onclick = () => {
+      if (+b.dataset.i === pr.answer) { b.innerHTML = pic(pr.fix); b.classList.remove('help'); b.classList.add('yes'); return api.ok(); }
+      shake(b); api.bad(); if (++miss >= 2) el.querySelector(`.lt-opt[data-i="${pr.answer}"]`).classList.add('help');
+    });
+  },
+  order(el, pr, api) {
+    let k = 0, miss = 0;
+    el.innerHTML = `<div class="lt-slots">${pr.items.map((_, i) => `<span>${i + 1}</span>`).join('')}</div><div class="lt-opts mixo">${pr.mix.map(i => optBtn(pr.items[i], i)).join('')}</div>`;
+    el.querySelectorAll('.lt-opt').forEach(b => b.onclick = () => {
+      if (+b.dataset.i !== k) { shake(b); api.bad(); if (++miss >= 2) el.querySelector(`.lt-opt[data-i="${k}"]`).classList.add('help'); return; }
+      el.querySelectorAll('.lt-slots span')[k].innerHTML = pic(pr.items[k]); b.classList.remove('help'); b.classList.add('gone'); b.disabled = true; miss = 0; k++; snd.tap(); if (k === pr.items.length) api.ok();
+    });
+  },
+  pairs(el, pr, api) {
+    let open = [], done = 0, lock = false;
+    el.innerHTML = `<div class="lt-cards" style="--c:${pr.cards.length > 8 ? 5 : pr.cards.length > 6 ? 4 : 3}">${pr.cards.map((c, i) => `<button class="lt-card" data-i="${i}" aria-label="Хаалттай карт ${i + 1}"><span>${c}</span></button>`).join('')}</div>`;
+    el.querySelectorAll('.lt-card').forEach(b => b.onclick = () => {
+      if (lock || b.classList.contains('up')) return;
+      b.classList.add('up'); snd.tap(); open.push(b); if (open.length < 2) return;
+      const [x, y] = open; open = [];
+      if (pr.cards[x.dataset.i] === pr.cards[y.dataset.i]) { x.classList.add('yes'); y.classList.add('yes'); if (++done === pr.cards.length / 2) api.ok(); }
+      else { lock = true; api.later(() => { x.classList.remove('up'); y.classList.remove('up'); lock = false; }, 950); }
+    });
+  },
+  maze(el, pr, api) {
+    const w = pr.w, open = new Set(pr.open.map(p => p.join('-'))), can = (a, b) => open.has(Math.min(a, b) + '-' + Math.max(a, b));
+    let b = '<rect x="0" y="0" width="100%" height="100%" rx="8" fill="#e9f8ec"/>', walls = `M0 0H${w * 20}V${w * 20}H0Z`;
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const c = y * w + x; if (x < w - 1 && !can(c, c + 1)) walls += `M${x * 20 + 20} ${y * 20}v20`; if (y < w - 1 && !can(c, c + w)) walls += `M${x * 20} ${y * 20 + 20}h20`; }
+    el.innerHTML = `<div class="lt-maze" tabindex="0" role="application" aria-label="Төөрдөг байшин. Сумтай товчоор ч явж болно."><svg viewBox="-2 -2 ${w * 20 + 4} ${w * 20 + 4}">${b}<polyline class="trail"/><path d="${walls}" class="walls"/></svg><span class="who">${pr.a}</span><span class="goal">${pr.b}</span></div>`;
+    const box = el.querySelector('.lt-maze'), who = box.querySelector('.who'), tr = box.querySelector('.trail'), path = [0]; let end = false;
+    box.style.setProperty('--w', w); box.querySelector('.goal').style.cssText = `left:${(w - 1) / w * 100}%;top:${(w - 1) / w * 100}%`;
+    const xy = c => [c % w * 20 + 10, Math.floor(c / w) * 20 + 10];
+    const go = c => {
+      const cur = path[path.length - 1]; if (end || c === cur || !can(c, cur)) return false;
+      if (path[path.length - 2] === c) path.pop(); else path.push(c);
+      who.style.left = c % w / w * 100 + '%'; who.style.top = Math.floor(c / w) / w * 100 + '%'; tr.setAttribute('points', path.map(xy).join(' '));
+      if (c === w * w - 1) { end = true; api.ok(); } return true;
+    };
+    let down = false;
+    const at = e => {
+      if (!down) return; const r = box.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * w), y = Math.floor((e.clientY - r.top) / r.height * w); if (x < 0 || y < 0 || x >= w || y >= w) return;
+      // Хуруу хурдан гүйвэл шулуун хонгилоор нүд нүдээр дагуулна
+      for (let g = 0; g < w; g++) { const c = path[path.length - 1], cx = c % w, cy = Math.floor(c / w); if (cx !== x && cy !== y) break; if (!go(c + Math.sign(x - cx) + w * Math.sign(y - cy))) break; }
+    };
+    box.onpointerdown = e => { down = true; try { box.setPointerCapture(e.pointerId); } catch (x) {} at(e); }; box.onpointermove = at; box.onpointerup = box.onpointercancel = () => { down = false; };
+    box.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -w, ArrowDown: w }[e.key]; if (d) { e.preventDefault(); const c = path[path.length - 1] + d; if (c >= 0 && c < w * w) go(c); } };
+  }
+};
+
+/* ---------- Дэлгэцүүд ---------- */
+let book = null, gen = 0;
+const dayDone = (d, st) => d.items.every(it => (st.get(it.id) || {}).ok);
+const soundBtn = () => `<button class="lt-ic" id="ltm" aria-label="Дуу асаах, унтраах">${pref.mute ? '🔇' : '🔊'}</button>`;
+function bindMute() { const b = document.getElementById('ltm'); b.onclick = () => { pref.mute = !pref.mute; b.textContent = pref.mute ? '🔇' : '🔊'; if (pref.mute) hush(); else snd.tap(); }; }
+
+function map(app, st) {
+  const cur = book.days.findIndex(d => !dayDone(d, st)), got = book.days.filter(d => dayDone(d, st)).length;
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a><h1>⭐ IQ тоглоом</h1>${soundBtn()}</div>
+    <main class="lt-map"><p class="lt-hi">${st.name ? 'Сайн уу, ' + esc(st.name) + '!' : 'Сайн уу!'} ${got ? `Чи ${got} од цуглуулжээ.` : 'Дуртай зургаа дараарай.'}</p>
+    <div class="lt-days">${book.days.map((d, i) => { const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${i + 1}" class="lt-day${ok ? ' ok' : ''}${i === cur ? ' cur' : ''}" aria-label="${i + 1}. ${esc(d.title)}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; }).join('')}</div>
+    <details class="lt-par"><summary>Ээж, аавд</summary>
+      <p>16 тоглоом, тоглоом бүрт 5 даалгавар. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг тул хүүхэд уншихгүйгээр ойлгоно. 👀 товч жишээг дахин үзүүлнэ.</p>
+      <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Буруу дарахад од хасагдахгүй, хоёр удаа алдвал зөв хариу нь зөөлөн анивчиж тусална. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
+      <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
+      <p>50 даалгавар нь 4–5 насны сэтгэн бодох номын даалгаврын төрлүүдээр, 30 нь ой санамж, сүүдэр, адилтгал, дараалал, матрицын шинэ төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p></details></main></div>`;
+  bindMute();
+}
+function finish(app, st, d) {
+  const last = d.n === book.days.length;
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">${d.sticker}</div><h2>Баяр хүргэе!</h2><p>${last ? 'Чи маш сайн бодлоо!' : 'Чи шинэ од авлаа!'}</p><a class="lt-go" href="#/little" aria-label="Бүх тоглоом руу буцах">➜</a></main></div>`;
+  bindMute(); confetti(app.querySelector('.lt')); snd.win(); speak('Баяр хүргэе! Чи шинэ од авлаа.');
+}
+function confetti(el) {
+  if (calm()) return; const c = document.createElement('div'); c.className = 'lt-conf'; c.setAttribute('aria-hidden', 'true');
+  c.innerHTML = Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 60}ms;background:${Object.values(COL)[i % 4]}"></i>`).join(''); el.append(c); setTimeout(() => c.remove(), 2200);
+}
+function play(app, st, d, k) {
+  const my = ++gen, it = d.items[k], pr = it.pr;
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><div class="lt-prog" role="img" aria-label="${k + 1}-р даалгавар, нийт ${d.items.length}">${d.items.map((_, i) => `<i class="${i < k ? 'on' : i === k ? 'cur' : ''}"></i>`).join('')}</div>${soundBtn()}</div>
+    <div class="lt-q"><p>${esc(pr.q)}</p><button class="lt-say" id="ltd" aria-label="Жишээ дахин үзэх">👀</button><button class="lt-say" id="lts" aria-label="Даалгаврыг унших"${voice() ? '' : ' hidden'}>🗣️</button></div><main class="lt-task k-${pr.kind}" id="ltt"></main></div>`;
+  bindMute(); document.getElementById('lts').onclick = () => speak(pr.q); document.getElementById('ltd').onclick = () => demo(app, st, d, k);
+  let over = false, p = { ...(st.get(it.id) || {}) }; const had = !!p.ok;
+  if (!p.f) p.f = Date.now();
+  const later = (fn, ms) => setTimeout(() => { if (my === gen) fn(); }, ms);
+  const root = app.firstElementChild;
+  K[pr.kind](document.getElementById('ltt'), pr, {
+    later,
+    bad(i) { snd.no(); if (had || over) return; p.w = (p.w || 0) + 1; if (i != null) { p.a = [...(p.a || []), i].slice(-20); p.at = [...(p.at || []), Date.now()].slice(-20); } st.set(it.id, { ...p }); },
+    ok() {
+      if (over) return; over = true; hush(); snd.good(); confetti(root); root.classList.add('won');
+      if (!had) { p.ok = Date.now(); p.e = 1; st.set(it.id, { ...p }); }
+      const go = () => { if (my !== gen) return; if (k + 1 < d.items.length) play(app, st, d, k + 1); else { gen++; finish(app, st, d); } };
+      root.insertAdjacentHTML('beforeend', '<button class="lt-next" aria-label="Дараагийнх">➜</button>'); root.querySelector('.lt-next').onclick = go; later(go, 2600);
+    }
+  });
+  later(() => speak(pr.q), 250); scrollTo(0, 0);
+}
+// Хөдөлгөөнт жишээ: гар нь зөв хариуг өөрөө дарж үзүүлнэ, үг хэрэггүй.
+function demo(app, st, d, k) {
+  const my = ++gen, pr = d.demo;
+  app.innerHTML = `<div class="lt demo"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1>${d.sticker} 👀</h1>${soundBtn()}</div><div class="lt-q"><p>${esc(pr.q)}</p></div><main class="lt-task k-${pr.kind}" id="ltt" inert></main><span class="lt-hand" aria-hidden="true">👆</span><button class="lt-next" aria-label="Би өөрөө оролдъё">▶</button></div>`;
+  bindMute(); app.querySelector('.lt-next').onclick = () => play(app, st, d, k);
+  const el = document.getElementById('ltt'), hand = app.querySelector('.lt-hand'), later = (fn, ms) => setTimeout(() => { if (my === gen) fn(); }, ms);
+  const run = () => {
+    K[pr.kind](el, pr, { later, bad() {}, ok() { snd.good(); later(run, 3200); } });
+    const at = (x, y) => { hand.style.left = x + 'px'; hand.style.top = y + scrollY + 'px'; };
+    const over = b => { const r = b.getBoundingClientRect(); at(r.left + r.width / 2, r.top + r.height * .6); };
+    const press = () => { hand.classList.remove('tap'); void hand.offsetWidth; hand.classList.add('tap'); };
+    const tap = (sel, t) => { later(() => over(el.querySelector(sel)), t); later(() => { press(); el.querySelector(sel).click(); }, t + 850); };
+    if (pr.kind === 'maze') {
+      const box = el.querySelector('.lt-maze'), cell = c => { const r = box.getBoundingClientRect(); at(r.left + (c % pr.w + .5) * r.width / pr.w, r.top + (Math.floor(c / pr.w) + .6) * r.height / pr.w); };
+      cell(0); pr.path.slice(1).forEach((c, i) => later(() => { cell(c); const s = c - pr.path[i]; box.onkeydown({ key: s === 1 ? 'ArrowRight' : s === -1 ? 'ArrowLeft' : s > 0 ? 'ArrowDown' : 'ArrowUp', preventDefault() {} }); }, 1200 + i * 550));
+    } else if (pr.kind === 'pairs') pr.cards.map((c, i) => [c, i]).sort((a, b) => pr.cards.indexOf(a[0]) - pr.cards.indexOf(b[0]) || a[1] - b[1]).forEach(([, i], n) => tap(`.lt-card[data-i="${i}"]`, 700 + n * 1300));
+    else if (pr.kind === 'order') pr.items.forEach((_, i) => tap(`.lt-opt[data-i="${i}"]`, 900 + i * 1500));
+    else tap(`.lt-opt[data-i="${pr.answer}"]`, 1500);
+  };
+  run(); later(() => speak(pr.q), 250); scrollTo(0, 0);
+}
+window.Little = {
+  stop() { gen++; hush(); document.documentElement.classList.remove('lt-on'); },
+  async view(app, parts, st) {
+    gen++; hush(); document.documentElement.classList.add('lt-on');
+    if (!book) { app.innerHTML = '<p class="loading">Ачаалж байна…</p>'; book = await fetch('data/iq5.json').then(r => { if (!r.ok) throw new Error('Дасгал ачаалж чадсангүй'); return r.json(); }); }
+    const d = book.days[+parts[0] - 1]; if (!d) return map(app, st);
+    const k = d.items.findIndex(it => !(st.get(it.id) || {}).ok); (k < 1 ? demo : play)(app, st, d, k < 0 ? 0 : k);
+  }
+};
+try { speechSynthesis.addEventListener('voiceschanged', () => { const b = document.getElementById('lts'); if (b && voice()) b.hidden = false; }); } catch (e) {}
+})();

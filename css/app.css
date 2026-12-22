@@ -291,3 +291,7 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .bopts{list-style:none;padding:0;margin:10px 0;display:flex;flex-wrap:wrap;gap:8px}
 .bopts li{padding:6px 12px;border:2px solid #dfe5fb;border-radius:12px}
 .bopts li.good{border-color:#0c8f84;background:#e2f6f3;font-weight:800}
+/* IQ дэвтэр: A–E сонголттой зураг */
+.pic svg.iqf{display:block;margin:0 auto;width:100%;max-width:520px;height:auto}
+.pic svg.iqf.iqs{max-width:280px}
+.pic:has(svg.iqf)~.opts{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
