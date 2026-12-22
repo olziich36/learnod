@@ -171,7 +171,7 @@ let book = null, gen = 0, last = 0; // last: сүүлд тоглосон тог�
 const starsOf = (items, st) => items.reduce((s, it) => { const p = st.get(it.id); return s + (p && p.ok ? p.e || 0 : 0); }, 0);
 const dayDone = (d, st) => d.items.every(it => (st.get(it.id) || {}).ok);
 const soundBtn = () => `<button class="lt-ic" id="ltm" aria-label="Дуу асаах, унтраах">${pref.mute ? '🔇' : '🔊'}</button>`;
-function bindMute() { const b = document.getElementById('ltm'); b.onclick = () => { pref.mute = !pref.mute; b.textContent = pref.mute ? '🔇' : '🔊'; if (pref.mute) hush(); else snd.tap(); }; }
+function bindMute() { const b = document.getElementById('ltm'); b.onclick = () => { pref.mute = !pref.mute; b.textContent = pref.mute ? '🔇' : '🔊'; if (pref.mute) { hush(); window.Praise.stop(); } else snd.tap(); }; }
 
 // Гурван хэсэг, тус бүр шатуудтай. Шат: [тэмдэг, нэр, үндсэн өнгө, цайвар өнгө]
 const WORLDS = [
@@ -232,7 +232,7 @@ function finish(app, st, d) {
   const got = starsOf(d.items, st), max = d.items.reduce((s, it) => s + (it.pr.stars || 1), 0), next = book.days.filter(x => worldOf(x) === worldOf(d) && x.n > d.n).find(x => !dayDone(x, st));
   app.innerHTML = `<div class="lt"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">${d.sticker}${leo()}</div><h2>Баяр хүргэе!</h2><p class="lt-got" aria-label="${got} од, ${max}-аас">${'<i>⭐</i>'.repeat(got)}${'<i class="off">⭐</i>'.repeat(Math.max(0, max - got))}</p>
     ${next ? `<a class="lt-go lt-cont" href="#/little/${next.n}" aria-label="Дараагийн тоглоом: ${esc(next.title)}"><b>▶</b> ${next.sticker}</a>` : ''}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
-  bindMute(); confetti(app.querySelector('.lt')); snd.win(); speak('Баяр хүргэе! Чи од цуглууллаа.');
+  bindMute(); confetti(app.querySelector('.lt')); snd.win(); window.Praise.done(app.querySelector('.lt'));
 }
 function confetti(el) {
   if (calm()) return; const c = document.createElement('div'); c.className = 'lt-conf'; c.setAttribute('aria-hidden', 'true');
@@ -253,12 +253,13 @@ function play(app, st, d, k) {
     ok() {
       if (over) return; over = true; hush(); snd.good(); confetti(root); root.classList.add('won');
       if (!had) { p.ok = Date.now(); p.e = Math.max(1, (pr.stars || 1) - (p.w || 0)); st.set(it.id, { ...p }); root.insertAdjacentHTML('beforeend', `<div class="lt-plus" role="status" aria-label="${p.e} од">${leo()}${'⭐'.repeat(p.e)}</div>`); }
+      const last1 = k + 1 >= d.items.length, said = !last1 && window.Praise.ok({ hard: d.w === 'pro' || pr.stars >= 3, w: p.w && !had, el: root });
       const go = () => { if (my !== gen) return; if (k + 1 < d.items.length) play(app, st, d, k + 1); else { gen++; finish(app, st, d); } };
       root.insertAdjacentHTML('beforeend', '<button class="lt-next" aria-label="Дараагийнх">➜</button>'); root.querySelector('.lt-next').onclick = go;
-      later(() => { if (!(st.party && st.party(go))) later(go, 1700); }, 900);
+      later(() => { if (!(st.party && st.party(go))) later(go, said ? 2700 : 1700); }, 900);
     }
   });
-  later(() => speak(pr.q), 250); scrollTo(0, 0);
+  later(() => speak(pr.q), 250); scrollTo(0, 0); window.Praise.warm(d.w === 'pro' || pr.stars >= 3);
 }
 // Хөдөлгөөнт жишээ: гар нь зөв хариуг өөрөө дарж үзүүлнэ, үг хэрэггүй.
 function demo(app, st, d, k) {
@@ -287,7 +288,7 @@ function demo(app, st, d, k) {
 window.Little = {
   leo: '', // app.js ирвэсний зургийг өгнө
   cheer(el) { confetti(el); snd.win(); },
-  stop() { gen++; hush(); document.documentElement.classList.remove('lt-on'); },
+  stop() { gen++; hush(); window.Praise.stop(); document.documentElement.classList.remove('lt-on'); },
   async view(app, parts, st) {
     gen++; hush(); document.documentElement.classList.add('lt-on');
     if (!book) { app.innerHTML = '<p class="loading">Ачаалж байна…</p>'; book = await fetch('data/iq5.json').then(r => { if (!r.ok) throw new Error('Дасгал ачаалж чадсангүй'); return r.json(); }); }
