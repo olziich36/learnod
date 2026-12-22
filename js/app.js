@@ -97,13 +97,21 @@ const Cloud = {
   adminSaveFamily: (t, id, kids) => rpc('admin_save_family', { p_token: t, p_parent: id, p_kids: kids }),
   familyKids: t => rpc('family_kids', { p_token: t }),
   familyReport: t => rpc('family_report', { p_token: t }),
-  adminSetSetting: (t, k, v) => rpc('admin_set_setting', { p_token: t, p_key: k, p_value: v })
+  adminSetSetting: (t, k, v) => rpc('admin_set_setting', { p_token: t, p_key: k, p_value: v }),
+  adminAction: (t, id, a) => rpc('admin_kid_action', { p_token: t, p_kid: id, p_action: a }),
+  adminStars: (t, id, n, note) => rpc('admin_stars', { p_token: t, p_kid: id, p_n: n, p_note: note }),
+  adminLog: t => rpc('admin_log_get', { p_token: t }),
+  backups: t => rpc('admin_backups', { p_token: t }),
+  backupMake: (t, note) => rpc('admin_backup_make', { p_token: t, p_note: note }),
+  backupGet: (t, id) => rpc('admin_backup_get', { p_token: t, p_id: id }),
+  backupPut: (t, d) => rpc('admin_backup_put', { p_token: t, p_data: d }),
+  restore: (t, id, kid) => rpc('admin_restore', { p_token: t, p_id: id, p_kid: kid || null })
 };
 const Local = {
   db() { return LS.get('mt_db', { admin: null, kids: [], prog: {}, books: [], settings: {} }); },
   put(d) { LS.set('mt_db', d); },
-  pub(k) { return { id: k.id, name: k.name, books: k.books || [], rewards: k.rewards || [] }; },
-  async listKids() { return this.db().kids.map(k => ({ id: k.id, name: k.name })); },
+  pub(k) { return { id: k.id, name: k.name, books: k.books || [], rewards: k.rewards || [], role: k.role || 'kid', day_limit: k.day_limit ?? null, bonus: (k.adjust || []).reduce((a, x) => a + x.n, 0), gifts: (k.adjust || []).slice(0, 3), resets: {} }; },
+  async listKids() { return this.db().kids.filter(k => k.active !== false).map(k => ({ id: k.id, name: k.name })); },
   async login(id, pin) { const k = this.db().kids.find(x => x.id === id); if (!k) return { error: 'NO_KID' }; if (k.pin !== await hash(pin)) return { error: 'PIN_WRONG' }; return { token: 'L:' + k.id, kid: this.pub(k) }; },
   async me(t) { const k = this.db().kids.find(x => 'L:' + x.id === t); if (!k) { const e = new Error('NO_SESSION'); e.code = 'NO_SESSION'; throw e; } return this.pub(k); },
   async logout() {},
@@ -112,7 +120,7 @@ const Local = {
   async save(t, rows) { const d = this.db(), id = t.slice(2), p = d.prog[id] || (d.prog[id] = {}); rows.forEach(r => { p[r.book + '|' + r.item] = r.data; }); this.put(d); return rows.length; },
   async leaderboard(t) {
     const d = this.db(), me = t && t.startsWith('L:') ? t.slice(2) : null, wk = Date.now() - 7 * 864e5;
-    return d.kids.map(k => { let stars = 0, week = 0, solved = 0; const p = d.prog[k.id] || {}; for (const key in p) { const x = p[key]; if (x.ok) { solved++; stars += x.e || 0; if (x.ok >= wk) week += x.e || 0; } } return { id: k.id, name: k.name, me: k.id === me, stars, week, solved }; }).sort((a, b) => b.stars - a.stars);
+    return d.kids.filter(k => k.active !== false && k.in_race !== false).map(k => { let stars = this.pub(k).bonus, week = 0, solved = 0; const p = d.prog[k.id] || {}; for (const key in p) { const x = p[key]; if (x.ok) { solved++; stars += x.e || 0; if (x.ok >= wk) week += x.e || 0; } } return { id: k.id, name: k.name, me: k.id === me, stars, week, solved }; }).sort((a, b) => b.stars - a.stars);
   },
   async customBooks() { return this.db().books; },
   async bookGet(t, id) { return this.db().books.find(b => b.id === id) || null; },
@@ -123,8 +131,13 @@ const Local = {
   async adminSetUser(t, u) { if ((u || '').trim().length < 3) throw Object.assign(new Error('USER_SHORT'), { code: 'USER_SHORT' }); const d = this.db(); d.adminUser = u.trim().toLowerCase(); this.put(d); },
   async adminForget() {},
   async adminSetPass(t, p, o) { const d = this.db(); if (d.admin !== await hash(o || '')) return { error: 'PASS_WRONG' }; d.admin = await hash(p); this.put(d); },
-  async adminKids() { return this.db().kids.map(k => ({ ...this.pub(k), pin_changed_at: k.pinAt || null, pin_changed_by: k.pinBy || null })); },
-  async adminSaveKid(t, k) { const d = this.db(); let x = k.id && d.kids.find(y => y.id === k.id); if (!x) { if (!/^\d{4}$/.test(k.pin || '')) throw Object.assign(new Error('PIN_FORMAT'), { code: 'PIN_FORMAT' }); x = { id: uid() }; d.kids.push(x); } x.name = k.name.trim(); x.books = k.books; x.rewards = k.rewards; if (k.pin) { x.pin = await hash(k.pin); x.pinAt = new Date().toISOString(); x.pinBy = 'parent'; } this.put(d); return x.id; },
+  async adminKids() {
+    const d = this.db();
+    return d.kids.map(k => { const L = Object.values(d.prog[k.id] || {}).filter(x => x.ok), b = this.pub(k); return { ...b, pin_changed_at: k.pinAt || null, pin_changed_by: k.pinBy || null, active: k.active !== false, in_race: k.in_race !== false, adjust: k.adjust || [], solved: L.length, today: L.filter(x => ubDay(x.ok) === ubDay(now())).length, stars: L.reduce((a, x) => a + (x.e || 0), b.bonus) }; });
+  },
+  async adminAction(t, id, a) { const d = this.db(), k = d.kids.find(x => x.id === id); if (a === 'on' || a === 'off') k.active = a === 'on'; this.put(d); },
+  async adminStars(t, id, n, note) { const d = this.db(), k = d.kids.find(x => x.id === id); k.adjust = [{ n, note, at: new Date().toISOString() }, ...(k.adjust || [])]; this.put(d); },
+  async adminSaveKid(t, k) { const d = this.db(); let x = k.id && d.kids.find(y => y.id === k.id); if (!x) { if (!/^\d{4}$/.test(k.pin || '')) throw Object.assign(new Error('PIN_FORMAT'), { code: 'PIN_FORMAT' }); x = { id: uid() }; d.kids.push(x); } x.name = k.name.trim(); x.books = k.books; x.rewards = k.rewards; for (const f of ['role', 'day_limit', 'in_race']) if (f in k) x[f] = k[f]; if (k.pin) { x.pin = await hash(k.pin); x.pinAt = new Date().toISOString(); x.pinBy = 'parent'; } this.put(d); return x.id; },
   async adminDeleteKid(t, id) { const d = this.db(); d.kids = d.kids.filter(k => k.id !== id); delete d.prog[id]; this.put(d); LS.del('mt_p_' + id); LS.del('mt_q_' + id); },
   async adminProgress(t, id) { return this.load('L:' + id); },
   async adminReset(t, id, b) { const d = this.db(), p = d.prog[id] || {}; for (const k of Object.keys(p)) if (!b || k.startsWith(b + '|')) delete p[k]; this.put(d); const c = LS.get('mt_p_' + id, {}); if (b) delete c[b]; LS.set('mt_p_' + id, b ? c : {}); },
@@ -141,8 +154,8 @@ const API = CLOUD ? Cloud : Local;
 const ERR = {
   PIN_WRONG: 'PIN буруу байна. Дахин оролдоорой.', PASS_WRONG: 'Нууц үг буруу байна.', LOGIN_WRONG: 'Нэвтрэх нэр эсвэл нууц үг буруу байна.', USER_SHORT: 'Нэвтрэх нэр дор хаяж 3 тэмдэгт байна.', NO_KID: 'Ийм хүүхэд олдсонгүй.',
   PASS_SHORT: 'Нууц үг дор хаяж 10 тэмдэгт байх ёстой.', PASS_LONG: 'Нууц үг хэт урт байна.', PASS_OLD: 'Одоогийн нууц үгээ оруулна уу.',
-  NEW_DEVICE: 'Энэ төхөөрөмж шинэ байна. Ээж аав эхлээд «Эцэг эх» хэсгээр нэг удаа нэвтэрнэ.', PIN_FORMAT: 'PIN яг 4 цифр байх ёстой.', PIN_SAME: 'Шинэ PIN хуучнаасаа өөр байх ёстой.', NAME_EMPTY: 'Нэрээ бичнэ үү.',
-  NOT_ADMIN: 'Эцэг эхийн нэвтрэлт дууссан байна. Дахин нэвтэрнэ үү.', NO_SESSION: 'Дахин нэвтэрнэ үү.', BOOK_ID: 'Дэвтрийн дугаар буруу.', PIC_BAD: 'Зураг хэт том эсвэл буруу байна.'
+  NEW_DEVICE: 'Энэ төхөөрөмж шинэ байна. Админ эхлээд «Админ» хэсгээр нэг удаа нэвтэрнэ.', PIN_FORMAT: 'PIN яг 4 цифр байх ёстой.', PIN_SAME: 'Шинэ PIN хуучнаасаа өөр байх ёстой.', NAME_EMPTY: 'Нэрээ бичнэ үү.',
+  NOT_ADMIN: 'Админы нэвтрэлт дууссан байна. Дахин нэвтэрнэ үү.', NO_SESSION: 'Дахин нэвтэрнэ үү.', BOOK_ID: 'Дэвтрийн дугаар буруу.', BAD_VALUE: 'Оруулсан утга буруу байна.', BACKUP_BAD: 'Нөөц файл буруу эсвэл гэмтсэн байна.', PIC_BAD: 'Зураг хэт том эсвэл буруу байна.'
 };
 const errText = e => { const c = (e && (e.code || e.error || e.message)) || ''; if (c === 'LOCKED') { const m = +e.minutes || 10; return `Олон удаа буруу оруулсан тул ${m > 90 ? Math.ceil(m / 60) + ' цаг' : m + ' минут'} түр хаагдлаа.`; }; return ERR[c] || ('Алдаа гарлаа: ' + c + (navigator.onLine ? '' : ' (интернэт холболтоо шалгана уу)')); };
 
@@ -180,7 +193,9 @@ const Data = {
   },
   unlockPct() { const v = this.settings.unlockPct; return v == null ? 70 : +v; },
   // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) 450 байсан.
-  dayLimit() { const v = this.settings.dayLimit, n = v == null ? 100 : +v; return n && ubDay(now()) === FIRST_DAY ? Math.max(n, 450) : n; }
+  // Админ тухайн хүүхдэд тусад нь тоо тавьсан бол тэр нь үйлчилнэ.
+  baseLimit(kid = Prog.kid) { return +(kid?.day_limit ?? this.settings.dayLimit ?? 100); },
+  dayLimit(kid) { const n = this.baseLimit(kid); return n && ubDay(now()) === FIRST_DAY ? Math.max(n, 450) : n; }
 };
 function summarize(b) {
   let count = b.count || 0, maxStars = b.maxStars || 0;
@@ -238,7 +253,7 @@ const fixGain = (d, stars, whole) => { if (!d || !d.ok || d.r) return 0; const g
 // Зугааны булан (js/fun.js): өнөөдөр need() шинэ бодлого эхэлсэн, эсвэл өдрийн тоогоо дуусгасан хүүхдэд шөнийн 12 хүртэл нээлттэй.
 // Эхний FREE бодлогоо дуусгаагүй, хязгааргүй хүүхдэд ч мөн адил тоо үйлчилнэ.
 const FunDay = {
-  need: () => +(Prog.kid?.day_limit ?? Data.settings.dayLimit ?? 100) || 100,
+  need: () => Data.baseLimit() || 100,
   open: () => dayUsed(Prog.data) >= FunDay.need() || dayLeft() === 0,
   btn() { const n = Math.min(dayUsed(Prog.data), FunDay.need()), m = FunDay.need(), o = FunDay.open(); return `<a class="chbtn funbtn${o ? '' : ' shut'}" href="#/fun"><span class="funi" aria-hidden="true">${o ? '🎡' : '🔒'}</span><span class="cht"><b>Зугааны булан</b>${o ? '<small>🎉 Нээлттэй!</small>' : `<span class="funbar"><i style="width:${n / m * 100}%"></i></span><small>Өнөөдөр ${n} / ${m} бодлого</small>`}</span>${o ? '<span class="chgo">Тоглох ▶</span>' : ''}</a>`; }
 };
@@ -254,7 +269,7 @@ function mend(b, i, stars, clean, whole) {
 }
 function giftToast(before) { const after = myTotal(), r = (Prog.kid.rewards || []).filter(x => before < x.stars && after >= x.stars); if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000); }
 // Тоглоомын хэсгүүдэд (little, chess, quest) өгөх нийтлэг функцүүд
-const rules = (id, whole) => ({ limitNote: () => { const n = Data.settings.dayLimit ?? 100; return n ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return needFix(d) && !fixWait(d) ? (slipToday(d) ? 2 : 1) : 0; }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
+const rules = (id, whole) => ({ limitNote: () => { const n = Data.baseLimit(); return n ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return needFix(d) && !fixWait(d) ? (slipToday(d) ? 2 : 1) : 0; }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
 
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
@@ -263,7 +278,7 @@ const Prog = {
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
     const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0, shut = !FunDay.open(); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
-    v.u = Date.now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree); if (shut && FunDay.open() && (dayLeft() || littleOnly())) setTimeout(() => toast('🎡 Зугааны булан нээгдлээ! 🎉', 7000), 2600);
+    v.u = now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree); if (shut && FunDay.open() && (dayLeft() || littleOnly())) setTimeout(() => toast('🎡 Зугааны булан нээгдлээ! 🎉', 7000), 2600);
     LS.set('mt_p_' + this.kid.id, this.data); this.q[b + '|' + i] = 1; LS.set('mt_q_' + this.kid.id, this.q);
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 600);
   },
@@ -275,7 +290,12 @@ const Prog = {
       if (!loc || (r.data.ok && !loc.ok) || ((r.data.u || 0) >= (loc.u || 0) && !(loc.ok && !r.data.ok))) (this.data[r.book] || (this.data[r.book] = {}))[r.item] = r.data;
       else this.q[r.book + '|' + r.item] = 1;
     }
-    for (const b in this.data) for (const i in this.data[b]) if (!(rows || []).some(r => r.book === b && r.item === i)) this.q[b + '|' + i] = 1;
+    const on = new Set((rows || []).map(r => r.book + '|' + r.item)), rs = this.kid.resets || {};
+    for (const b in this.data) for (const i in this.data[b]) if (!on.has(b + '|' + i)) {
+      // Админ арилгасан явц энэ төхөөрөмжөөс буцаж орохгүй
+      if ((this.data[b][i].u || 0) < Math.max(rs['*'] || 0, rs[b] || 0)) { delete this.data[b][i]; delete this.q[b + '|' + i]; }
+      else this.q[b + '|' + i] = 1;
+    }
     LS.set('mt_p_' + this.kid.id, this.data); LS.set('mt_q_' + this.kid.id, this.q);
     this.synced = true;
     this.flush();
@@ -304,6 +324,7 @@ window.addEventListener('online', () => Prog.flush());
 const earned = d => (d && d.ok ? (d.e || 0) : 0);
 // Од: нэг дор зөв = бүтэн; буруу бүрд −1 (хамгийн багадаа 1); бодолт харсан бол хагас.
 const calcE = (stars, p) => { const base = Math.max(1, stars - (p.w || 0)); return p.v ? base / 2 : p.h ? base * 0.75 : base; };
+const fmtN = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtS(Math.abs(n));
 const fmtS = n => (Math.round(n * 100) / 100).toString().replace('.', ',');
 function wrongList(pr, p) {
   if (!p || !p.a) return [];
@@ -408,7 +429,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|quest|eq|fun)\/?|#\/family\/?|#\/parent(\/(kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|quest|eq|fun)\/?|#\/family\/?|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -441,7 +462,7 @@ document.addEventListener('visibilitychange', () => Fresh.check());
 // хадгалагдаж, дараа нь нэвтрэхэд шилжинэ. Дэвтэр оноогоогүй хүүхдийн тоглосон нь хадгалагдахгүй.
 const LITTLE = 'iq5';
 // Нийт од: уралдааны самбартай ижил, бодсон бүх дэвтрээр (одоо оноогоогүй болсон дэвтэр ч орно)
-const myTotal = () => Prog.total(Object.keys(Prog.data));
+const myTotal = () => Math.max(0, Prog.total(Object.keys(Prog.data)) + (Prog.kid?.bonus || 0)); // bonus: админы нэмсэн, хассан од
 function rankBar(total) { const r = rankOf(total); return r.next ? `<div class="rkbar" role="img" aria-label="${esc(r.next[1])} цол хүртэл ${fmtS(r.next[0] - total)} од"><i style="width:${(total - r.from) / (r.next[0] - r.from) * 100}%"></i></div>` : ''; }
 function rankCard(total) {
   const r = rankOf(total);
@@ -553,11 +574,11 @@ async function viewLogin() {
   document.documentElement.style.setProperty('--band', '#1d4fc2');
   let kids = [];
   try { kids = await API.listKids(); } catch (e) { app.innerHTML = topBar() + `<div class="login"><p class="err center">${esc(errText(e))}</p><p class="center"><button class="btn pri" data-reload="1">Дахин оролдох</button></p></div>`; return; }
-  app.innerHTML = topBar(`<a class="pill" href="#/parent">Эцэг эх</a>`) + `<div class="login">
+  app.innerHTML = topBar(`<a class="pill" href="#/parent">Админ</a>`) + `<div class="login">
     <div class="hero-leo">${LEO}</div><h1>Сайн уу!</h1><p class="sub">Чи хэн бэ? Нэрээ дар.</p>
     ${kids.length ? `<div class="kids">${kids.map((k, i) => `<button class="kidbtn" data-id="${esc(k.id)}" data-i="${i}">${avatar(k.name, i)}${esc(k.name)}</button>`).join('')}</div>`
-      : Data.settings.familyOnly === true ? `<div class="panel center"><p>Энэ төхөөрөмж шинэ байна. Ээж аав нэг удаа нэвтэрсний дараа хүүхдүүдийн нэр энд гарна.</p><a class="btn pri" href="#/parent">Эцэг эх нэвтрэх</a></div>`
-      : `<div class="panel center"><p>Одоохондоо хүүхэд бүртгэгдээгүй байна.</p><a class="btn pri" href="#/parent">Эцэг эх: хүүхдээ нэмэх</a></div>`}
+      : Data.settings.familyOnly === true ? `<div class="panel center"><p>Энэ төхөөрөмж шинэ байна. Админ нэг удаа нэвтэрсний дараа хүүхдүүдийн нэр энд гарна.</p><a class="btn pri" href="#/parent">Админ нэвтрэх</a></div>`
+      : `<div class="panel center"><p>Одоохондоо хүүхэд бүртгэгдээгүй байна.</p><a class="btn pri" href="#/parent">Админ: хүүхэд нэмэх</a></div>`}
     ${CLOUD ? '' : '<p class="hint center" style="margin-top:22px">Энэ төхөөрөмж дээр хадгална. Олон төхөөрөмжөөс орохын тулд эцэг эх Supabase тохируулна.</p>'}
   </div>`;
   $$('.kidbtn').forEach(b => b.onclick = () => pinPad(kids.find(k => k.id === b.dataset.id), +b.dataset.i));
@@ -634,7 +655,7 @@ function contBtn(books) {
 }
 // Дүрэм. Тоо нь эцэг эхийн тохиргоог дагана.
 function rulesList() {
-  const max = Data.dayLimit(), n = Data.settings.dayLimit ?? 100;
+  const max = Data.dayLimit(), n = Data.baseLimit();
   return `<ol>
     ${max ? `<li><b>Эхний ${FREE} бодлого хязгааргүй.</b> Түүнээс хойш өдөрт дээд тал нь ${n} шинэ бодлого бодно.</li>
     <li><b>Өндөр одтой бодлогыг сонго.</b> Өдөрт ${n} бодлого л бодох тул ★★★-аас дээш бодлого илүү их од авчирна.</li>` : '<li><b>Өндөр одтой бодлогыг сонго.</b> ★★★-аас дээш бодлого илүү их од авчирна.</li>'}
@@ -646,7 +667,7 @@ function rulesList() {
 const rulesHtml = () => `<details class="rules" id="rules"><summary>📜 Дүрэм</summary>${rulesList()}</details>`;
 // Мэдэгдэл: хүүхэд бүрд нэг удаа, эцэг эх хязгаарыг өөрчилбөл дахин нэг удаа гарна.
 function rulesPop(then) {
-  const key = 'mt_rules_' + Prog.kid.id, v = 'v1:' + (Data.settings.dayLimit ?? 100);
+  const key = 'mt_rules_' + Prog.kid.id, v = 'v1:' + Data.baseLimit();
   if (LS.get(key, '') === v || $('.rkup')) return false;
   $('.rulepop')?.remove();
   const el = document.createElement('div'); el.className = 'rulepop';
@@ -659,7 +680,7 @@ function rulesPop(then) {
 // Шинэ бодлого эхлэх бүрд: чөлөөт бодлого дуусах, өдрийн тоо дуусахад ойртох үед мэдэгдэнэ.
 function limitNotice(wasFree) {
   if (!Data.dayLimit() || littleOnly()) return;
-  const left = dayLeft(), n = Data.settings.dayLimit ?? 100;
+  const left = dayLeft(), n = Data.baseLimit();
   const msg = wasFree && !freeLeft() ? `🔔 Эхний ${FREE} бодлогоо бодлоо! ${ubDay(now()) === FIRST_DAY ? 'Маргаашнаас' : 'Одооноос'} өдөрт ${n} шинэ бодлого. Өндөр одтойг нь сонгоорой!`
     : freeLeft() ? '' : left === 10 ? '🔔 Өнөөдөр 10 шинэ бодлого үлдлээ. Өндөр одтойг нь сонгоорой!' : left === 0 ? '🔔 Өнөөдрийн шинэ бодлого дууслаа. Алдаагаа засаж од нэм, эсвэл 🎡 Зугааны буланд тоглоорой!' : '';
   if (msg) setTimeout(() => toast(msg, 7000), 2500);
@@ -678,7 +699,7 @@ function viewHome() {
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
   const nextR = rewards.find(r => total < r.stars);
   const groups = []; books.forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
-  app.innerHTML = topBar(`<span class="sync" id="sync"></span><button class="pill" id="cpin" title="PIN солих">🔑 PIN</button><button class="pill" id="out">Гарах</button>`) +
+  app.innerHTML = topBar(`<span class="sync" id="sync"></span>${kid.role === 'admin' ? '<a class="pill" href="#/parent">⚙️ Админ</a>' : ''}<button class="pill" id="cpin" title="PIN солих">🔑 PIN</button><button class="pill" id="out">Гарах</button>`) +
   `<header><div class="wrap khero"><div class="hero-leo" style="width:120px">${LEO}</div><div>
     <h1>Сайн уу, ${esc(kid.name)}!</h1>
     <div class="bigstar">${STAR}<b>${fmtS(total)}</b><span>од цуглуулсан</span></div>
@@ -690,6 +711,7 @@ function viewHome() {
     ${chessBtn()}
     ${FunDay.btn()}
     ${rankCard(total)}
+    ${(kid.gifts || []).length ? `<section class="daycard"><b>🎁 Нэмэлт од: ${fmtN(kid.bonus)}</b>${kid.gifts.map(g => `<small>${fmtN(g.n)} ★${g.note ? ' · ' + esc(g.note) : ''}</small>`).join('')}</section>` : ''}
     ${dayCard()}
     ${rulesHtml()}
     ${contBtn(books)}
@@ -1027,6 +1049,8 @@ async function familyBtn(el) {
 
 /* ---------------- Эцэг эхийн хэсэг ---------------- */
 const fmtTime = t => { if (!t) return ''; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const loadAdmin = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css/admin.css' }), need('script', { src: 'js/admin.js' })]);
+const ROLES = { kid: 'Хүүхэд', parent: 'Эцэг эх', admin: 'Админ' };
 const Parent = {
   kids: [],
   async route(parts) {
@@ -1034,13 +1058,14 @@ const Parent = {
     if (!Admin.token) return this.login();
     try { this.kids = await API.adminKids(Admin.token); }
     catch (e) { if (e.code === 'NOT_ADMIN') { Admin.clear(); return this.login(); } throw e; }
-    const tab = parts[0] || 'kids';
-    const tabs = [['kids', 'Хүүхдүүд'], ['week', '7 хоног'], ['report', 'Тайлан'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо']];
+    const tab = parts[0] || 'home';
+    const tabs = [['home', 'Самбар'], ['kids', 'Бүртгэл'], ['week', '7 хоног'], ['report', 'Тайлан'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо'], ...(CLOUD ? [['safe', 'Нөөц, түүх']] : [])];
     app.innerHTML = topBar(`<a class="pill" href="#/">Хүүхдийн хэсэг</a><button class="pill" id="aout">Гарах</button>`) +
       `<main class="wrap"><nav class="tabs">${tabs.map(([k, t]) => `<a href="#/parent/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav><div id="pmain"></div></main>`;
     $('#aout').onclick = () => { API.logout(Admin.token); Admin.clear(); location.hash = '#/'; };
     const m = $('#pmain');
     if (SS.get('mt_must_change', false)) return this.mustChange(m);
+    if (tab === 'home' || tab === 'safe') { await loadAdmin(); return window.AdminUI[tab](m, this.kids); }
     if (tab === 'kids') return this.kidsTab(m, parts[1]);
     if (tab === 'report') return this.report(m, parts[1]);
     if (tab === 'week') return this.week(m, parts[1]);
@@ -1050,7 +1075,7 @@ const Parent = {
   async login() {
     let first = false;
     if (!CLOUD) first = !Local.db().admin;
-    app.innerHTML = topBar(`<a class="pill" href="#/">Буцах</a>`) + `<div class="login"><h1>Эцэг эхийн хэсэг</h1>
+    app.innerHTML = topBar(`<a class="pill" href="#/">Буцах</a>`) + `<div class="login"><h1>Админы панел</h1>
       <p class="sub">${first ? 'Анх удаа орж байна. Нэвтрэх нэр, нууц үгээ шинээр зохиогоорой.' : 'Нэвтрэх нэр, нууц үгээ оруулна уу.'}</p>
       <form class="panel form" id="alf"><label>Нэвтрэх нэр<input type="text" id="aun" autocomplete="username" autocapitalize="none" required></label><label>Нууц үг${first ? ' (10+ тэмдэгт)' : ''}<input type="password" id="apw" autocomplete="${first ? 'new-password' : 'current-password'}" required></label><p class="err" id="aerr"></p><button class="btn pri">Нэвтрэх</button></form></div>`;
     $('#aun').focus();
@@ -1072,13 +1097,16 @@ const Parent = {
     const fam = await API.adminFamily(Admin.token).catch(() => null), kidsOf = id => (fam || []).filter(f => f.parent === id).map(f => f.kid);
     if (kid) {
       const groups = {}; Data.catalog.filter(b => !b.all && !b.with).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
-      m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
+      m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Бүртгэл нэмэх'}</h2>
+        <label>Төрөл<select id="krl">${Object.entries(ROLES).map(([v, t]) => `<option value="${v}" ${(kid.role || 'kid') === v ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="hint" id="krh"></span></label>
         <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
         <fieldset id="kbk" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
         <button type="button" class="btn sm" id="k5">5 настай: зөвхөн зурагт IQ тоглоом</button>
         ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${[b, ...Data.catalog.filter(x => x.with === b.id)].map(x => esc(x.title)).join(' + ')} <span class="hint">${b.count + Data.catalog.filter(x => x.with === b.id).reduce((n, x) => n + x.count, 0)} бодлого</span></label>`).join('')).join('')}</fieldset>
         <label>Шагнал (мөр бүрт: од - шагнал)<textarea id="kr" placeholder="50 - Кино үзэх&#10;150 - Дуртай хоол&#10;300 - Шинэ ном">${esc((kid.rewards || []).map(r => r.stars + ' - ' + r.text).join('\n'))}</textarea></label>
+        <label>Өдрийн шинэ бодлогын дээд тоо <span class="hint">хоосон бол нийтийн тохиргоо (${Data.settings.dayLimit ?? 100}). 0 гэвэл хязгааргүй.</span><input type="number" id="kdl" min="0" max="5000" value="${kid.day_limit ?? ''}" placeholder="${Data.settings.dayLimit ?? 100}"></label>
+        <label class="chk"><input type="checkbox" id="krc" ${kid.in_race === false ? '' : 'checked'}> 🏆 Уралдааны самбарт харуулах</label>
         ${fam && this.kids.some(k => k.id !== kid.id) ? `<fieldset id="kfam" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Энэ хүн хэний эцэг эх вэ?</legend><p class="hint" style="margin:0">Сонговол өөрийн PIN-ээр ороод зөвхөн тэр хүүхдийн долоо хоногийн тайланг харна. Хүүхдийн бүртгэлд хоосон үлдээнэ.</p>${this.kids.filter(k => k.id !== kid.id).map(k => `<label class="chk"><input type="checkbox" value="${esc(k.id)}" ${kidsOf(kid.id).includes(k.id) ? 'checked' : ''}> ${esc(k.name)}</label>`).join('')}</fieldset>` : ''}
         <p class="err" id="kerr"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Хадгалах</button><a class="btn" href="#/parent/kids">Болих</a>${kid.id ? '<button type="button" class="btn no" id="kdel">Устгах</button>' : ''}</div></form>`;
@@ -1086,14 +1114,17 @@ const Parent = {
       $('#kf').onsubmit = async e => {
         e.preventDefault();
         const rewards = $('#kr').value.split('\n').map(l => l.match(/^\s*(\d+)\s*[-–:=.]?\s*(.+)$/)).filter(Boolean).map(x => ({ stars: +x[1], text: x[2].trim() }));
-        const k = { id: kid.id, name: $('#kn').value, pin: $('#kp').value.trim() || null, books: $$('#kbk input[type=checkbox]:checked').map(c => c.value), rewards };
+        const k = { id: kid.id, name: $('#kn').value, pin: $('#kp').value.trim() || null, books: $$('#kbk input[type=checkbox]:checked').map(c => c.value), rewards, role: $('#krl').value, day_limit: $('#kdl').value === '' ? null : Math.max(0, Math.min(5000, Math.floor(+$('#kdl').value) || 0)), in_race: $('#krc').checked };
         try { const id = await API.adminSaveKid(Admin.token, k); if ($('#kfam')) await API.adminSaveFamily(Admin.token, id, $$('#kfam input:checked').map(c => c.value)); toast('Хадгаллаа.'); location.hash = '#/parent/kids'; } catch (err) { $('#kerr').textContent = errText(err); }
       };
-      if (kid.id) { let arm = 0; $('#kdel').onclick = async e => { if (!arm) { arm = 1; e.target.textContent = 'Итгэлтэй юу? Бүх явц устна. Дахин дар'; return; } await API.adminDeleteKid(Admin.token, kid.id); toast('Устгалаа.'); location.hash = '#/parent/kids'; }; }
+      const roleUi = () => { const v = $('#krl').value; $('#krh').textContent = v === 'admin' ? 'Нүүр хуудсанд нь «⚙️ Админ» товч гарна. Панелд орохдоо админы нууц үгээ заавал оруулна.' : v === 'parent' ? 'Доор хүүхдийг нь холбовол долоо хоногийн тайланг нь харна.' : ''; if ($('#kfam')) $('#kfam').hidden = v === 'kid' && !$('#kfam input:checked'); };
+      $('#krl').onchange = roleUi; roleUi();
+      if (kid.id) { const x = document.createElement('div'); m.append(x); loadAdmin().then(() => window.AdminUI.account(x, kid)).catch(() => {}); }
+      if (kid.id) { let arm = 0; $('#kdel').onclick = async e => { if (!arm) { arm = 1; e.target.textContent = 'Итгэлтэй юу? Дахин дар. Устгахын өмнө нөөц авна'; return; } await API.adminDeleteKid(Admin.token, kid.id); toast('Устгалаа.'); location.hash = '#/parent/kids'; }; }
       return;
     }
-    m.innerHTML = `<section class="panel lb" id="plb"><h2>🏆 Уралдаан</h2></section><section class="panel"><h2>Хүүхдүүд</h2>${this.kids.length ? this.kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)}<small>${(k.books || []).length} дэвтэр · ${(k.rewards || []).length} шагнал${kidsOf(k.id).length ? ` · 👪 ${this.kids.filter(x => kidsOf(k.id).includes(x.id)).map(x => esc(x.name)).join(', ')}: эцэг эх` : ''}${k.pin_changed_at ? ` · 🔑 PIN ${k.pin_changed_by === 'kid' ? 'хүүхэд өөрөө сольсон' : 'та сольсон'} ${fmtTime(k.pin_changed_at)}` : ''}</small></div><a class="btn sm" href="#/parent/week/${esc(k.id)}">7 хоног</a><a class="btn sm" href="#/parent/report/${esc(k.id)}">Тайлан</a><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Засах</a></div>`).join('') : '<p>Одоохондоо хүүхэд алга.</p>'}
-      <p style="margin-top:14px"><a class="btn pri" href="#/parent/kids/new">+ Хүүхэд нэмэх</a></p></section>
+    m.innerHTML = `<section class="panel lb" id="plb"><h2>🏆 Уралдаан</h2></section><section class="panel"><h2>Бүртгэл</h2>${this.kids.length ? this.kids.map((k, i) => `<div class="krow">${avatar(k.name, i)}<div class="nm">${esc(k.name)} <span class="badge">${kidsOf(k.id).length && (k.role || 'kid') === 'kid' ? ROLES.parent : ROLES[k.role] || ROLES.kid}</span>${k.active === false ? ' <span class="badge trying">Хаалттай</span>' : ''}${k.locked_until ? ' <span class="badge trying">🔒 PIN түгжээтэй</span>' : ''}<small>${(k.books || []).length} дэвтэр · ${(k.rewards || []).length} шагнал${kidsOf(k.id).length ? ` · 👪 ${this.kids.filter(x => kidsOf(k.id).includes(x.id)).map(x => esc(x.name)).join(', ')}: эцэг эх` : ''}${k.pin_changed_at ? ` · 🔑 PIN ${k.pin_changed_by === 'kid' ? 'хүүхэд өөрөө сольсон' : 'та сольсон'} ${fmtTime(k.pin_changed_at)}` : ''}</small></div><a class="btn sm" href="#/parent/week/${esc(k.id)}">7 хоног</a><a class="btn sm" href="#/parent/report/${esc(k.id)}">Тайлан</a><a class="btn sm" href="#/parent/kids/${esc(k.id)}">Засах</a></div>`).join('') : '<p>Одоохондоо бүртгэл алга.</p>'}
+      <p style="margin-top:14px"><a class="btn pri" href="#/parent/kids/new">+ Бүртгэл нэмэх</a></p></section>
       <p class="hint">${CLOUD ? 'Хадгалалт: Supabase (бүх төхөөрөмж дээр нэг).' : 'Хадгалалт: зөвхөн энэ төхөөрөмж. Олон төхөөрөмжөөс орохын тулд config.js-д Supabase тохируулна.'}</p>`;
     loadBoard($('#plb'), Admin.token, null);
   },
@@ -1103,7 +1134,7 @@ const Parent = {
     m.innerHTML = '<p class="loading">Ачаалж байна…</p>';
     const [rows] = await Promise.all([API.adminProgress(Admin.token, kid.id), loadReport()]);
     if (location.hash !== hash) return;
-    m.innerHTML = `<div class="filters"><select id="wkk" aria-label="Хүүхэд">${this.kids.map(k => `<option value="${esc(k.id)}" ${k.id === kid.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select><button class="btn" id="wpr">🖨 Хэвлэх, PDF болгох</button></div><p class="hint np">Эцэг эхэд нь харуулах бол: Хүүхдүүд → эцэг эхийн бүртгэл → Засах → «Энэ хүн хэний эцэг эх вэ».</p><div id="wkr"></div>`;
+    m.innerHTML = `<div class="filters"><select id="wkk" aria-label="Хүүхэд">${this.kids.map(k => `<option value="${esc(k.id)}" ${k.id === kid.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select><button class="btn" id="wpr">🖨 Хэвлэх, PDF болгох</button></div><p class="hint np">Эцэг эхэд нь харуулах бол: Бүртгэл → эцэг эхийн бүртгэл → Засах → «Энэ хүн хэний эцэг эх вэ».</p><div id="wkr"></div>`;
     $('#wkk').onchange = e => { location.hash = '#/parent/week/' + e.target.value; };
     $('#wpr').onclick = () => window.print();
     await weekReport($('#wkr'), kid.name, rows);
@@ -1127,7 +1158,7 @@ const Parent = {
       <div class="tiles"><div class="tile"><b>${fmtS(total + mxE)} ★</b><span>цуглуулсан од</span></div><div class="tile"><b>${solved} / ${items.length}</b><span>бодсон бодлого</span></div>
       <div class="tile"><b>${cnt('perfect')}</b><span>нэг дор зөв</span></div><div class="tile"><b>${cnt('tries')}</b><span>оролдлогоор зөв</span></div>
       <div class="tile"><b class="${cnt('withsol') ? 'bad' : ''}">${cnt('withsol') + cnt('viewed')}</b><span>бодолт харсан</span></div><div class="tile"><b class="${wrong ? 'bad' : ''}">${wrong}</b><span>буруу дарсан</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.xv).length}</b><span>төстэй жишээ харж бодсон</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.h).length}</b><span>сэжүүр авсан</span></div>
-      <div class="tile"><b>${dayUsed(P)}</b><span>өнөөдөр эхэлсэн шинэ бодлого</span></div>${Data.dayLimit() ? `<div class="tile"><b>${Math.min(FREE, allUsed(P))} / ${FREE}</b><span>${allUsed(P) < FREE ? 'хязгааргүй эхний бодлого' : `эхний бодлого дууссан, өдөрт ${Data.dayLimit()}`}</span></div>` : ''}<div class="tile"><b>${cnt('fixed')}</b><span>алдаагаа зассан</span></div>
+      <div class="tile"><b>${dayUsed(P)}</b><span>өнөөдөр эхэлсэн шинэ бодлого</span></div>${Data.dayLimit(kid) ? `<div class="tile"><b>${Math.min(FREE, allUsed(P))} / ${FREE}</b><span>${allUsed(P) < FREE ? 'хязгааргүй эхний бодлого' : `эхний бодлого дууссан, өдөрт ${Data.dayLimit(kid)}`}</span></div>` : ''}<div class="tile"><b>${cnt('fixed')}</b><span>алдаагаа зассан</span></div>
       <div class="tile"><b>${streakOf(P)}</b><span>өдөр дараалсан</span></div>${mx.length ? `<div class="tile"><b>${mx.reduce((a, p) => a + (+p.n || 0), 0)}</b><span>∞ Сорилд бодсон, дээд түвшин ⚡${Math.max(...mx.map(p => +p.best || 1))}</span></div>` : ''}<div class="tile"><b style="font-size:18px">${last ? fmtTime(last) : '—'}</b><span>сүүлд бодсон</span></div></div>`;
     h += `<section class="panel"><h2>Дэвтэр, өдөр бүрээр</h2>${books.map(bm => { const b = Data.books[bm.id]; if (!b) return ''; return `<h3 style="margin:14px 0 6px">${esc(bm.title)}</h3><div class="tw"><table class="stt"><thead><tr><th>№</th><th>Сэдэв</th><th>Бодсон</th><th>Од</th><th>Нэг дор</th><th>Бодолт харсан</th><th>Алдаа</th></tr></thead><tbody>${b.days.map(d => { const L = items.filter(x => x.bm.id === bm.id && x.d === d); if (!L.some(x => x.p)) return ''; const st = L.reduce((a, x) => a + earned(x.p), 0), mx = L.reduce((a, x) => a + (x.it.pr.stars || 1), 0); return `<tr><td>${d.n}</td><td>${esc(d.title)}</td><td class="n">${L.filter(x => x.p && x.p.ok).length} / ${L.length}</td><td class="n">${fmtS(st)} / ${mx}</td><td class="n">${L.filter(x => x.s === 'perfect' || x.s === 'self_ok').length}</td><td class="n ${L.some(x => x.s === 'withsol' || x.s === 'viewed') ? 'bad' : ''}">${L.filter(x => x.s === 'withsol' || x.s === 'viewed').length}</td><td class="n ${L.some(x => x.p && x.p.w) ? 'bad' : ''}">${L.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0)}</td></tr>`; }).join('') || '<tr><td colspan="7">Эхлээгүй</td></tr>'}</tbody></table></div>`; }).join('')}</section>`;
     h += `<section class="panel"><h2>Бодлого бүрээр</h2><div class="filters"><select id="fbk"><option value="">Бүх дэвтэр</option>${books.map(b => `<option value="${esc(b.id)}" ${fb.book === b.id ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select>
@@ -1160,12 +1191,12 @@ const Parent = {
   settingsTab(m) {
     m.innerHTML = `<form class="panel form" id="sf"><h2>Анги ахих дүрэм</h2>
       <label>Дараагийн дэвтэр нээгдэх хувь (өмнөх дэвтрийн одноос)<input type="number" id="up" min="0" max="100" value="${Data.unlockPct()}"></label><p class="hint">0 гэвэл бүх дэвтэр шууд нээлттэй.</p>
-      <label>Нэг хүүхэд өдөрт эхлэх шинэ бодлогын дээд тоо<input type="number" id="dl" min="0" max="5000" value="${Data.settings.dayLimit ?? 100}"></label><p class="hint">Хүүхэд бүрийн эхний ${FREE} бодлого хязгааргүй, энэ тоо түүнээс хойш үйлчилнэ. Бүх дэвтэр, шатар, тоглоом нийлээд. Эхэлсэн бодлогоо дуусгах, алдаагаа засах нь тооцогдохгүй. Шөнийн 12 цагт (Улаанбаатар) шинэчлэгдэнэ. 0 гэвэл хязгааргүй.</p><button class="btn pri">Хадгалах</button></form>
-      <form class="panel form" id="uf"><h2>Эцэг эхийн нэвтрэх нэр солих</h2><label>Шинэ нэвтрэх нэр<input type="text" id="un1" minlength="3" required autocapitalize="none" autocomplete="username"></label><p class="err" id="ue"></p><button class="btn pri">Солих</button></form>
-      <form class="panel form" id="pf"><h2>Эцэг эхийн нууц үг солих</h2><label>Одоогийн нууц үг<input type="password" id="pp0" required autocomplete="current-password"></label><label>Шинэ нууц үг (10+ тэмдэгт)<input type="password" id="pp1" minlength="10" required autocomplete="new-password"></label><p class="err" id="pe"></p><button class="btn pri">Солих</button></form>
+      <label>Нэг хүүхэд өдөрт эхлэх шинэ бодлогын дээд тоо (бүгдэд)<input type="number" id="dl" min="0" max="5000" value="${Data.settings.dayLimit ?? 100}"></label><p class="hint">Хүүхэд бүрийн эхний ${FREE} бодлого хязгааргүй, энэ тоо түүнээс хойш үйлчилнэ. Бүх дэвтэр, шатар, тоглоом нийлээд. Эхэлсэн бодлогоо дуусгах, алдаагаа засах нь тооцогдохгүй. Шөнийн 12 цагт (Улаанбаатар) шинэчлэгдэнэ. 0 гэвэл хязгааргүй. Нэг хүүхдэд өөр тоо тавих бол: Бүртгэл → Засах.</p><button class="btn pri">Хадгалах</button></form>
+      <form class="panel form" id="uf"><h2>Админы нэвтрэх нэр солих</h2><label>Шинэ нэвтрэх нэр<input type="text" id="un1" minlength="3" required autocapitalize="none" autocomplete="username"></label><p class="err" id="ue"></p><button class="btn pri">Солих</button></form>
+      <form class="panel form" id="pf"><h2>Админы нууц үг солих</h2><label>Одоогийн нууц үг<input type="password" id="pp0" required autocomplete="current-password"></label><label>Шинэ нууц үг (10+ тэмдэгт)<input type="password" id="pp1" minlength="10" required autocomplete="new-password"></label><p class="err" id="pe"></p><button class="btn pri">Солих</button></form>
       ${CLOUD ? `<section class="panel form"><h2>🔒 Хамгаалалт</h2>
         <label class="chk"><input type="checkbox" id="fo" ${Data.settings.familyOnly === true ? 'checked' : ''}> Хүүхдүүдийн нэрийг зөвхөн манай төхөөрөмжүүдэд харуулах</label>
-        <p class="hint">Асаавал гадны хүн нэрсийг харахгүй, PIN таах ч боломжгүй. Шинэ утас, компьютер дээр та «Эцэг эх» хэсгээр нэг удаа нэвтэрч, дараа нь «Гарах» дарахад хүүхдүүд PIN-ээрээ ордог болно.</p>
+        <p class="hint">Асаавал гадны хүн нэрсийг харахгүй, PIN таах ч боломжгүй. Шинэ утас, компьютер дээр та «Админ» хэсгээр нэг удаа нэвтэрч, дараа нь «Гарах» дарахад хүүхдүүд PIN-ээрээ ордог болно.</p>
         <button type="button" class="btn no" id="fgt">Бусад бүх төхөөрөмжөөс гаргах</button><p class="hint">Утас алдагдвал дарна. Хүүхдүүд дахин нэвтэрнэ, од, явц нь хэвээрээ.</p><p class="err" id="fe"></p></section>` : ''}
       <section class="panel"><h2>Од, цол</h2><p>Бодлого бүрийн од нь хүндээрээ (★–★★★★★). Нэг дор зөв бол бүтэн од, буруу дарах бүрд 1 од хасагдана (хамгийн багадаа 1). Сэжүүр авбал од 25% хасагдана, бодолтыг харчихаад зөв хариулбал хагас од авна. Зөв бодсоны дараа сэжүүр, бодолт харвал од хасагдахгүй. Алдсан бодлогоо 10 минутын дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).</p>
       <p>Цолууд: ${RANKS.map(r => `${r[2]} ${esc(r[1])} (${r[0]})`).join(', ')}.</p></section>`;
@@ -1230,12 +1261,12 @@ const Bank = {
     if (bid === 'new' || (b && di === 'edit')) return this.bookForm(m, bid === 'new' ? null : b);
     if (b && di != null && di !== '') return this.dayView(m, b, +di, parts[2]);
     if (b) return this.bookView(m, b);
-    m.innerHTML = `<section class="panel"><h2>📚 Бодлогын сан</h2><p>Энд та өөрийн дэвтэр үүсгээд сэдэв, онол, бодлогоо нэмнэ. Доорх аль ч дэвтрийг нээж бодлогыг нь засаж болно. Хадгалмагц хүүхдийн вэб дээр шууд гарна, цуглуулсан од нь хэвээрээ. Дэвтрийг аль хүүхдэд харуулахыг «Хүүхдүүд» хэсгээс сонгоно.</p>
+    m.innerHTML = `<section class="panel"><h2>📚 Бодлогын сан</h2><p>Энд та өөрийн дэвтэр үүсгээд сэдэв, онол, бодлогоо нэмнэ. Доорх аль ч дэвтрийг нээж бодлогыг нь засаж болно. Хадгалмагц хүүхдийн вэб дээр шууд гарна, цуглуулсан од нь хэвээрээ. Дэвтрийг аль хүүхдэд харуулахыг «Бүртгэл» хэсгээс сонгоно.</p>
       ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.all ? '<span class="hint">Бүх хүүхдэд</span>' : x.play ? `<a class="btn sm" href="#/${esc(x.play)}">Тоглож үзэх</a>` : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="#/parent/bank/new">+ Шинэ дэвтэр</a><label class="btn" for="impf">📥 Файлаас оруулах</label><input type="file" id="impf" accept=".json,application/json" class="vh"></p><p class="hint" id="impm" role="status" aria-live="polite"></p></section>`;
     $('#impf').onchange = async e => {
       const f = e.target.files[0], say = t => { const el = $('#impm'); if (el) el.textContent = t; }; if (!f) return;
-      try { const L = await this.importFile(f, say); await this.view(m, []); $('#impm').innerHTML = `✅ Орлоо: ${L.map(b => '«' + esc(b.title) + '»').join(', ')}. Одоо <a href="#/parent/kids">«Хүүхдүүд»</a> хэсгээс хэнд харуулахаа сонгоорой.`; }
+      try { const L = await this.importFile(f, say); await this.view(m, []); $('#impm').innerHTML = `✅ Орлоо: ${L.map(b => '«' + esc(b.title) + '»').join(', ')}. Одоо <a href="#/parent/kids">«Бүртгэл»</a> хэсгээс хэнд харуулахаа сонгоорой.`; }
       catch (err) { say('Алдаа: ' + errText(err)); }
     };
   },
@@ -1315,7 +1346,7 @@ const Bank = {
     $('#tf').onsubmit = async e => { e.preventDefault(); const nb = { ...b, days: b.days.map((x, i) => i === di ? { ...x, ed: 1, title: $('#tt').value.trim(), theory: this.field('#tth', d.theory), idea: this.field('#tid', d.idea) } : x) }; try { await this.save(nb); toast('Хадгаллаа.'); this.view(m, [b.id, String(di)]); } catch (err) { toast(errText(err)); } };
   }
 };
-window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD };
+window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD, fmtS, fmtN, fmtTime, avatar, loadBoard, errText, ubDay, now };
 
 route().then(() => Fresh.check());
 })();
