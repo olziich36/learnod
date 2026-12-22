@@ -193,12 +193,14 @@ header .wrap{position:relative;z-index:1}
 .pinbox{box-shadow:0 10px 30px rgba(23,32,61,.12)}
 .pad button{background:linear-gradient(180deg,#eef3ff,#dfe8ff);box-shadow:0 3px 0 #c5d3f7}
 .pad button:active{box-shadow:none;transform:translateY(3px)}
-.lb .lbrow{display:flex;align-items:center;gap:10px;padding:10px 8px;border-radius:16px}
+.lb .lbrow{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:14px}
 .lb .lbrow.me{background:linear-gradient(90deg,#fff6d8,#fff)}
-.lb .pos{font-size:24px;width:30px;text-align:center;font-weight:900}
-.lb .avatar{width:40px;height:40px;font-size:18px}
-.lb .lbm{flex:1;display:grid;gap:4px}
-.lb .lbs{font-weight:900;font-size:20px;color:#e7a20f;white-space:nowrap}
+.lb .pos{font-size:20px;width:26px;text-align:center;font-weight:900}
+.lb .avatar{width:34px;height:34px;font-size:16px}
+.lb .lbm{flex:1;display:grid;gap:3px}
+.lb .lbt{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;font-size:15px;line-height:1.35}.lb .lbt .rkc{font-size:13px}.lb .lbm .mini{height:7px;margin:0}.lb .lbo{margin:6px 8px 0;font-size:14px}
+.lb .lbs{font-weight:900;font-size:17px;color:#e7a20f;white-space:nowrap;margin-left:auto}
+@media(max-width:560px){.lb .lbrow{gap:8px;padding:5px 0}.lb .lbt{column-gap:6px}.lb .lbt .hint{order:1;width:100%;font-size:12.5px}.lb .lbo{margin:6px 0 0}}
 .day{box-shadow:0 8px 26px rgba(23,32,61,.08);border:1px solid #e8ecfb}
 .num{background:linear-gradient(135deg,#ffd54a,#ff9f43);box-shadow:0 4px 0 #e08a1e;color:#17203d}
 .ex{background:linear-gradient(160deg,#e6eeff,#f3f6ff)}
