@@ -300,17 +300,17 @@ async function route() {
   const parts = h.split('/').filter(Boolean); $('.rkup')?.remove();
   try {
     await Data.init();
-    if (parts[0] !== 'quest') window.Quest?.stop();
+    if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
     const s = Session.get(), little = parts[0] === 'little';
     if (!little) window.Little?.stop();
-    if (!s) return little ? await viewLittle(parts.slice(1)) : parts[0] === 'quest' && Admin.token ? await viewQuest(parts.slice(1)) : await viewLogin();
+    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
-    if (parts[0] === 'quest') return await viewQuest(parts.slice(1));
+    if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
     if (parts[0] === 'find') return await viewFind();
     return viewHome();
   } catch (e) {
@@ -323,9 +323,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|quest|eq)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/(little|chess|quest)\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess|quest|eq)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -338,7 +338,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess)\/?|#\/parent(\/(kids|report|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|quest|eq)\/?|#\/parent(\/(kids|report|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -438,18 +438,21 @@ function topBar(right = '') {
 }
 
 /* ---------------- Ухааны цамхаг: js/quest.js, css/quest.css. Анх нээхэд л ачаална ---------------- */
-const questTmp = {};
+// «X-ийг ол» (js/eq.js, css/eq.css, #/eq) мөн энэ дэлгэцийг хэрэглэнэ.
+const QUEST = { quest: 'quest4', eq: 'eq4' }, questTmp = {};
+const eqBtn = () => { const b = kidBooks().find(x => x.play === 'eq'); return b ? `<a class="chbtn eqbtn" href="#/eq"><span class="eqi" aria-hidden="true">X</span><span class="cht"><b>${esc(b.title)}</b><small>${fmtS(Prog.bookStars(b.id))} / ${b.maxStars} ⭐</small></span><span class="chgo">Бодох ▶</span></a>` : ''; };
 // Зөвхөн дэвтэр оноосон хүүхдэд нээгдэнэ. Эцэг эх нэвтэрсэн бол туршиж үзнэ: од, явц хадгалагдахгүй.
-async function viewQuest(parts) {
-  const id = 'quest4', kid = Session.get() && Prog.kid, mine = !!kid && (kid.books || []).includes(id), hash = location.hash;
+async function viewQuest(base, parts) {
+  const id = QUEST[base], kid = Session.get() && Prog.kid, mine = !!kid && hasBook(kid, Data.meta(id)), hash = location.hash;
   if (!mine && !Admin.token) { location.hash = '#/'; return; }
   document.documentElement.style.setProperty('--band', '#5b2a86');
-  if (!window.Quest) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  if (!window.Quest || base === 'eq' && !window.Quest.K.eq) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
   await Promise.all([need('link', { rel: 'stylesheet', href: 'css/quest.css' }), need('script', { src: 'js/quest.js' })]);
+  if (base === 'eq') await Promise.all([need('link', { rel: 'stylesheet', href: 'css/eq.css' }), need('script', { src: 'js/eq.js' })]);
   if (location.hash !== hash) return;
-  const key = 'mt_quest_' + (mine ? kid.id : 'try');
+  const key = `mt_${base}_` + (mine ? kid.id : 'try');
   await window.Quest.view(app, parts, {
-    name: mine ? kid.name : '', home: mine ? '#/' : '#/parent/bank', load: () => Data.book(id), calc: calcE,
+    base, name: mine ? kid.name : '', home: mine ? '#/' : '#/parent/bank', load: () => Data.book(id), calc: calcE,
     get: k => mine ? Prog.get(id, k) : questTmp[k],
     set(k, v) {
       if (!mine) { questTmp[k] = v; return; }
@@ -538,7 +541,9 @@ function pinChange() {
 }
 
 /* ---------------- Хүүхдийн нүүр ---------------- */
-function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
+// "with": өөр дэвтэртэй хамт нээгддэг хэсэг, тусад нь оноохгүй
+const hasBook = (k, b) => [b.id, b.with].some(x => x && (k.books || []).includes(x));
+function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || hasBook(k, b)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
 async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
@@ -559,6 +564,7 @@ function viewHome() {
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    ${eqBtn()}
     ${chessBtn()}
     ${rankCard(total)}
     ${contBtn(books)}
@@ -864,13 +870,13 @@ const Parent = {
   async kidsTab(m, editId) {
     const kid = editId === 'new' ? { id: null, name: '', books: Data.catalog.filter(b => !b.play).map(b => b.id), rewards: [] } : this.kids.find(k => k.id === editId);
     if (kid) {
-      const groups = {}; Data.catalog.filter(b => !b.all).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
+      const groups = {}; Data.catalog.filter(b => !b.all && !b.with).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
         <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
         <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
         <button type="button" class="btn sm" id="k5">5 настай: зөвхөн зурагт IQ тоглоом</button>
-        ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${esc(b.title)} <span class="hint">${b.count} бодлого</span></label>`).join('')).join('')}</fieldset>
+        ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${[b, ...Data.catalog.filter(x => x.with === b.id)].map(x => esc(x.title)).join(' + ')} <span class="hint">${b.count + Data.catalog.filter(x => x.with === b.id).reduce((n, x) => n + x.count, 0)} бодлого</span></label>`).join('')).join('')}</fieldset>
         <label>Шагнал (мөр бүрт: од - шагнал)<textarea id="kr" placeholder="50 - Кино үзэх&#10;150 - Дуртай хоол&#10;300 - Шинэ ном">${esc((kid.rewards || []).map(r => r.stars + ' - ' + r.text).join('\n'))}</textarea></label>
         <p class="err" id="kerr"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Хадгалах</button><a class="btn" href="#/parent/kids">Болих</a>${kid.id ? '<button type="button" class="btn no" id="kdel">Устгах</button>' : ''}</div></form>`;
@@ -896,7 +902,7 @@ const Parent = {
     m.innerHTML = '<p class="loading">Ачаалж байна…</p>';
     const rows = await API.adminProgress(Admin.token, kid.id);
     const P = {}; (rows || []).forEach(r => { (P[r.book] || (P[r.book] = {}))[r.item] = cleanP(r.data); });
-    const books = Data.catalog.filter(b => (kid.books || []).includes(b.id) || P[b.id]);
+    const books = Data.catalog.filter(b => hasBook(kid, b) || P[b.id]);
     await Promise.all(books.map(b => Data.book(b.id).catch(() => null)));
     const items = [];
     books.forEach(bm => { const b = Data.books[bm.id]; if (!b) return; b.days.forEach(d => d.items.forEach((it, k) => { if (!it.pr) return; const p = (P[bm.id] || {})[ikey(d, it, k)]; items.push({ bm, d, k, it, p, s: statusOf(p) }); })); });

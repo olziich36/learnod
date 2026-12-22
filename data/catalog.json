@@ -1,5 +1,22 @@
 [
  {
+  "id": "eq4",
+  "file": "data/eq4.json",
+  "color": "#0f5fa8",
+  "unit": "төрөл",
+  "days": 23,
+  "count": 111,
+  "maxStars": 300,
+  "title": "X-ийг ол",
+  "after": null,
+  "play": "eq",
+  "with": "quest4",
+  "icon": "🔎",
+  "sub": "4-р анги · 111 тэгшитгэл · ★-аас ★★★★★ хүртэл",
+  "group": "🗼 Оньсого",
+  "order": 0.4
+ },
+ {
   "id": "quest4",
   "file": "data/quest4.json",
   "color": "#5b2a86",
