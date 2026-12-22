@@ -272,10 +272,12 @@ async function route() {
   const parts = h.split('/').filter(Boolean);
   try {
     await Data.init();
-    if (parts[0] === 'parent') return await Parent.route(parts.slice(1));
-    const s = Session.get();
-    if (!s) return await viewLogin();
+    if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
+    const s = Session.get(), little = parts[0] === 'little';
+    if (!little) window.Little?.stop();
+    if (!s) return little ? await viewLittle(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
+    if (little) return await viewLittle(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (parts[0] === 'find') return await viewFind();
     return viewHome();
@@ -289,7 +291,7 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
     await Prog.pull();
-    if (!location.hash.startsWith('#/b/') && !location.hash.startsWith('#/parent')) viewHome();
+    if (!/^#\/(b|parent|little)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
@@ -297,6 +299,16 @@ async function refreshMe() {
   }
 }
 window.addEventListener('hashchange', route);
+
+/* ---------------- IQ тоглоом (5 нас): js/little.js ---------------- */
+// Дэвтэр оноосон хүүхэд нэвтэрсэн бол явц нь түүнд, үгүй бол энэ төхөөрөмжид хадгалагдана.
+const LITTLE = 'iq5';
+async function viewLittle(parts) {
+  const mine = Prog.kid && Session.get() && (Prog.kid.books || []).includes(LITTLE), guest = LS.get('mt_little', {});
+  if (mine && Object.keys(guest).length) { for (const k in guest) if (!Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]); LS.del('mt_little'); }
+  await window.Little.view(app, parts, mine ? { name: Prog.kid.name, home: '#/', get: k => Prog.get(LITTLE, k), set: (k, v) => Prog.set(LITTLE, k, v) }
+    : { name: '', home: '#/', get: k => LS.get('mt_little', {})[k], set: (k, v) => { const g = LS.get('mt_little', {}); v.u = Date.now(); g[k] = v; LS.set('mt_little', g); } });
+}
 
 function topBar(right = '') {
   return `<div class="top"><div class="wrap"><a class="brand" href="#/"><span class="logo">${STAR}</span><span>${esc(CFG.siteTitle || 'Математикийн аялал')}</span></a>${right}</div></div>`;
@@ -311,6 +323,7 @@ async function viewLogin() {
     <div class="hero-leo">${LEO}</div><h1>Сайн уу!</h1><p class="sub">Чи хэн бэ? Нэрээ дар.</p>
     ${kids.length ? `<div class="kids">${kids.map((k, i) => `<button class="kidbtn" data-id="${esc(k.id)}" data-i="${i}">${avatar(k.name, i)}${esc(k.name)}</button>`).join('')}</div>`
       : `<div class="panel center"><p>Одоохондоо хүүхэд бүртгэгдээгүй байна.</p><a class="btn pri" href="#/parent">Эцэг эх: хүүхдээ нэмэх</a></div>`}
+    <a class="lt-entry" href="#/little"><span>🧠</span><div>IQ тоглоом<small>5 настай хүүхдэд, нэвтрэхгүйгээр тоглоно</small></div></a>
     ${CLOUD ? '' : '<p class="hint center" style="margin-top:22px">Энэ төхөөрөмж дээр хадгална. Олон төхөөрөмжөөс орохын тулд эцэг эх Supabase тохируулна.</p>'}
   </div>`;
   $$('.kidbtn').forEach(b => b.onclick = () => pinPad(kids.find(k => k.id === b.dataset.id), +b.dataset.i));
@@ -424,7 +437,7 @@ function bookCard(b, books) {
     <div class="mini"><i style="width:${b.maxStars ? st / b.maxStars * 100 : 0}%"></i></div>
     ${o.open ? `<span class="btn pri sm" style="align-self:flex-start;margin-top:4px">${solved ? 'Үргэлжлүүлэх ›' : 'Эхлэх ›'}</span>` : `<span class="lock">🔒 «${esc(o.prev.title)}»-аас ${o.need} од цуглуулбал нээгдэнэ (одоо ${o.have}).</span>`}
   </div>`;
-  return o.open ? `<a class="bcard" href="#/b/${esc(b.id)}">${inner}</a>` : `<div class="bcard locked" aria-disabled="true">${inner}</div>`;
+  return o.open ? `<a class="bcard" href="${b.play ? '#/little' : '#/b/' + esc(b.id)}">${inner}</a>` : `<div class="bcard locked" aria-disabled="true">${inner}</div>`;
 }
 
 /* ---------------- Бодлого хайх: сэдэв, хүндрэл ---------------- */
@@ -432,7 +445,7 @@ async function viewFind() {
   document.documentElement.style.setProperty('--band', '#1d4fc2');
   app.innerHTML = topBar(`<a class="pill" href="#/">Нүүр</a>`) + '<p class="loading">Ачаалж байна…</p>';
   const kb = kidBooks(), ids = kb.map(b => b.id);
-  const open = kb.filter(b => bookOpen(b, ids, x => Prog.bookStars(x)).open);
+  const open = kb.filter(b => !b.play && bookOpen(b, ids, x => Prog.bookStars(x)).open);
   await Promise.all(open.map(b => Data.book(b.id).catch(() => null)));
   const all = [];
   open.forEach(bm => { const b = Data.books[bm.id]; if (!b) return; b.days.forEach((d, di) => d.items.forEach((it, k) => { if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)); all.push({ bm, d, di, k, it, p }); })); });
@@ -458,6 +471,7 @@ async function viewFind() {
 let CUR = null;
 async function viewBook(id, n, focus) {
   const meta = Data.meta(id);
+  if (meta && meta.play) { location.hash = '#/little'; return; }
   if (!meta || !(Prog.kid.books || []).includes(id)) { location.hash = '#/'; return; }
   const o = bookOpen(meta, kidBooks().map(b => b.id), x => Prog.bookStars(x));
   if (!o.open) { toast('Энэ дэвтэр хараахан нээгдээгүй байна.'); location.hash = '#/'; return; }
@@ -688,7 +702,7 @@ const Parent = {
     };
   },
   async kidsTab(m, editId) {
-    const kid = editId === 'new' ? { id: null, name: '', books: Data.catalog.map(b => b.id), rewards: [] } : this.kids.find(k => k.id === editId);
+    const kid = editId === 'new' ? { id: null, name: '', books: Data.catalog.filter(b => !b.play).map(b => b.id), rewards: [] } : this.kids.find(k => k.id === editId);
     if (kid) {
       const groups = {}; Data.catalog.forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
@@ -827,7 +841,7 @@ const Bank = {
     if (b && di != null && di !== '') return this.dayView(m, b, +di, parts[2]);
     if (b) return this.bookView(m, b);
     m.innerHTML = `<section class="panel"><h2>📚 Бодлогын сан</h2><p>Энд та өөрийн дэвтэр үүсгээд сэдэв, онол, бодлогоо нэмнэ. Доорх аль ч дэвтрийг нээж бодлогыг нь засаж болно. Хадгалмагц хүүхдийн вэб дээр шууд гарна, цуглуулсан од нь хэвээрээ. Дэвтрийг аль хүүхдэд харуулахыг «Хүүхдүүд» хэсгээс сонгоно.</p>
-      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div><a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a></div>`).join('')}
+      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.play ? '<a class="btn sm" href="#/little">Тоглож үзэх</a>' : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="#/parent/bank/new">+ Шинэ дэвтэр</a><label class="btn" for="impf">📥 Файлаас оруулах</label><input type="file" id="impf" accept=".json,application/json" class="vh"></p><p class="hint" id="impm" role="status" aria-live="polite"></p></section>`;
     $('#impf').onchange = async e => {
       const f = e.target.files[0], say = t => { const el = $('#impm'); if (el) el.textContent = t; }; if (!f) return;
