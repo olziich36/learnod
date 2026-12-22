@@ -236,12 +236,13 @@ const began = d => !!(d && (d.ok || d.w || d.h || d.v || d.pk));
 const startOf = d => { if (d.s) return d.s; const L = [d.ok, d.h, d.v, (d.at || [])[0]].filter(Boolean); return L.length ? Math.min(...L) : d.f || d.u || 0; };
 // Хүүхэд бүрийн эхний FREE бодлого өдрийн хязгааргүй, түүнээс хойш өдөрт dayLimit.
 const FREE = 500;
-function allUsed(all) { let n = 0; for (const b in all) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
+const TEST = 'dtest'; // өдрийн шалгалтын явц: шинэ бодлогын тоонд орохгүй
+function allUsed(all) { let n = 0; for (const b in all) if (b !== TEST) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
 const freeLeft = () => Math.max(0, FREE - allUsed(Prog.data));
 const overUsed = () => Math.min(dayUsed(Prog.data), Math.max(0, allUsed(Prog.data) - FREE)); // өнөөдөр чөлөөт тооноос цааш эхэлсэн нь
 function dayUsed(all) {
   const t = ubDay(now()); let n = 0;
-  for (const b in all) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
+  for (const b in all) if (b !== TEST) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
   return n;
 }
 // Эхний өдөр нийт n (FREE): чөлөөт бодлогоо дуусгасан хүүхдэд дахин n нэмж өгөхгүй.
@@ -302,6 +303,7 @@ const Help = {
   // el дотор товч, дарвал алхамтай заавар. back: бодлого руугаа буцах
   mount(el, id, key, it, back) {
     const L = el && this.of(id, key, it); if (!L) return;
+    if (DayTest.hides(id, key)) { el.innerHTML = '<p class="hint">🎯 Энэ бодлогын заавар өнөөдрийн шалгалтад чинь орсон тул шалгалтаа дуусгасны дараа нээгдэнэ.</p>'; el.onclick = null; return; }
     const rk = id + '|' + key, n = L.steps.length, again = () => this.mount(el, id, key, it, back), s = this.open[rk];
     if (!s) {
       el.innerHTML = '<button class="solbtn gzbtn" data-g="open">🆘 Гацлаа <span class="free">од хасагдахгүй</span></button>';
@@ -336,7 +338,7 @@ const Prog = {
   init(kid, token) { Spent.acc = 0; this.synced = false; for (const k in REDO) delete REDO[k]; Help.open = {}; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
-    const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0, shut = !FunDay.open(); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
+    const old = this.get(b, i), fresh = b !== TEST && began(v) && !began(old), wasFree = fresh && freeLeft() > 0, shut = !FunDay.open(); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
     v.u = now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree); if (shut && FunDay.open() && (dayLeft() || littleOnly())) setTimeout(() => toast('🎡 Зугааны булан нээгдлээ! 🎉', 7000), 2600);
     LS.set('mt_p_' + this.kid.id, this.data); this.q[b + '|' + i] = 1; LS.set('mt_q_' + this.kid.id, this.q);
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 600);
@@ -434,7 +436,7 @@ function cleanP(d) {
   const o = {};
   for (const k in d || {}) {
     const v = d[k];
-    if (['a', 'at', 'xv', 'th', 'gk'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
+    if (['a', 'at', 'xv', 'th', 'gk', 'tq', 'tx', 'tp'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
     else if (k === 'pk') { if (v && typeof v === 'object') o.pk = Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number')); }
     else if (typeof v === 'number') o[k] = v;
   }
@@ -490,7 +492,7 @@ async function route() {
     await Data.init();
     if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
-    window.Fun?.stop();
+    window.Fun?.stop(); window.DTest?.view.leave();
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
     const s = Session.get(), little = parts[0] === 'little';
     if (!little) window.Little?.stop();
@@ -504,6 +506,7 @@ async function route() {
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
     if (parts[0] === 'find') return await viewFind();
     if (parts[0] === 'fix') return await viewFix();
+    if (parts[0] === 'test') return await viewTest();
     return viewHome();
   } catch (e) {
     console.error(e);
@@ -515,7 +518,7 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest|eq|fun|find|fix|family)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|quest|eq|fun|find|fix|family|test)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
     else if (/^#\/(little|chess|quest|eq|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
@@ -553,7 +556,7 @@ const Fresh = {
       this.ready = true; await this.apply();
     } catch (e) { /* интернэтгүй: дараа дахин шалгана */ }
   },
-  files: cat => ['data/catalog.json', 'js/fun.js', 'css/fun.css', ...cat.flatMap(b => [b.file, b.help && `data/help/${b.id}.json`, ...(b.play ? [`js/${b.play}.js`, `css/${b.play}.css`] : [])]).filter(Boolean)]
+  files: cat => ['data/catalog.json', 'js/fun.js', 'css/fun.css', 'js/test.js', 'css/test.css', ...DayTest.BOOKS.map(b => `data/test/${b}.json`), ...cat.flatMap(b => [b.file, b.help && `data/help/${b.id}.json`, ...(b.play ? [`js/${b.play}.js`, `css/${b.play}.css`] : [])]).filter(Boolean)]
 };
 window.addEventListener('hashchange', () => Fresh.check());
 document.addEventListener('visibilitychange', () => Fresh.check());
@@ -637,6 +640,41 @@ async function viewFun(parts) {
   if (location.hash !== hash) return;
   const little = !!kid && littleOnly();
   window.Fun.view(app, parts, { open, used: kid ? dayUsed(Prog.data) : 0, need: FunDay.need(), id: kid ? kid.id : 'try', leo: LEO, home: !kid ? '#/parent' : little ? '#/little' : '#/', fix: little ? '#/little/fix' : '#/fix' });
+}
+
+/* ---------------- Өдрийн шалгалт: js/test.js, css/test.css, data/test. Анх нээхэд л ачаална ---------------- */
+const loadTest = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css/test.css' }), need('script', { src: 'js/test.js' })]);
+const DayTest = {
+  BOOKS: ['wb1', 'wb2', 'wb3', 'phys7', 'olymp7'],
+  // Шалгалтын бодлоготой дэвтэргүй хүүхдэд түвшнийг нь байгаа дэвтрээр нь тааруулна
+  LEVEL: { quest4: ['wb1', 'wb2'], eq4: ['wb1', 'wb2'], iq34: ['wb1'], iq56: ['wb2', 'wb3'], iq78: ['olymp7'] },
+  id: () => new Date(ubDay(now()) * 864e5).toISOString().slice(0, 10).replace(/-/g, ''),
+  row: () => Prog.get(TEST, DayTest.id()),
+  books() {
+    if (littleOnly()) return [];
+    const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => this.BOOKS.includes(b.id) && bookOpen(b, ids, x => Prog.bookStars(x)).open).map(b => b.id);
+    return L.length ? L : [...new Set(ids.flatMap(i => this.LEVEL[i] || []))];
+  },
+  // Эхэлсэн, дуусгаагүй шалгалтын асуултын «Гацлаа» заавар хариуг нь хэлэх тул түр хаана. tb: (дэвтрийн дугаар)(өдөр 2 орон)(бодлого 3 орон)
+  hides(id, key) {
+    const r = Prog.kid && this.row(), n = this.BOOKS.indexOf(id) + 1, [d, k] = key.split('-').map(Number);
+    return !!(r?.tb && !r.ok && n && r.tb.includes(n * 1e5 + d * 1e3 + k));
+  },
+  btn() {
+    if (!this.books().length) return ''; const r = this.row();
+    return homeBar(r?.ok ? '' : 'org', '#/test', '🎯', `<b>Шалгалт</b><small>${r?.ok ? `${r.sc} / 100 оноо, +${fmtT(r.e)} ⭐` : 'Өдрийн 10 бодлого'}</small>`, r?.ok ? 'Харах' : r?.tq ? 'Цааш' : 'Эхлэх');
+  }
+};
+async function viewTest() {
+  document.documentElement.style.setProperty('--band', '#1d4fc2');
+  const hash = location.hash; app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await loadTest(); if (location.hash !== hash) return;
+  await window.DTest.view.show(app, {
+    head: topBar('<a class="pill" href="#/">Буцах</a>'), leo: LEO, ids: DayTest.books(), prog: () => Prog.data, today: DayTest.id, now,
+    get: id => Prog.get(TEST, id), set: (id, v) => Prog.set(TEST, id, v), rows: () => Object.entries(Prog.data[TEST] || {}).sort(),
+    here: () => location.hash === hash, sync: () => Prog.pull().catch(() => {}),
+    done(e) { const after = myTotal(); giftToast(after - e); rankParty(); }
+  });
 }
 
 function topBar(right = '') {
@@ -784,6 +822,7 @@ function rulesList() {
     <li><b>Яарахгүй, сайн бод.</b> Буруу дарах бүрд 1 од хасагдана. Сэжүүр авбал од 25%, бодолт харвал тал хувиар багасна.</li>
     <li><b>Гацвал 🆘 «Гацлаа» дар.</b> Төстэй бодлогыг алхам алхмаар зааж өгнө, од хасагдахгүй.</li>
     <li><b>Алдаагаа зас.</b> 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг нэг удаа буцааж авна.${max ? ' Энэ нь өдрийн тоонд орохгүй.' : ''}</li>
+    ${DayTest.books().length ? '<li><b>🎯 Өдрийн шалгалт өг.</b> 10 бодлогыг алхам алхмаар бичиж бодоод 10 хүртэл од нэмнэ. Өдөрт нэг удаа, шинэ бодлогын тоонд орохгүй.</li>' : ''}
     <li><b>Ажлаа хийчихээд тогло.</b> Өнөөдөр ${FunDay.need()} бодлого бодоход 🎡 Зугааны булан шөнийн 12 цаг хүртэл нээгдэнэ. Тэнд од өгөхгүй.</li>
     ${max ? '<li><b>Шинэ өдөр шөнийн 12 цагт эхэлнэ.</b> Эхэлсэн бодлогоо хэзээ ч дуусгаж болно.</li>' : ''}</ol>`;
 }
@@ -830,6 +869,7 @@ function viewHome() {
   </div><div id="hfix"></div></div></header>
   <main class="wrap">
     <div id="fam"></div>
+    ${DayTest.btn()}
     ${eqBtn()}
     ${chessBtn()}
     ${FunDay.btn()}
@@ -1179,7 +1219,8 @@ const maxOf = P => Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/
 async function weekReport(el, name, rows, books) {
   const P = progOf(rows), L = Data.catalog.filter(b => P[b.id]), own = Object.fromEntries((books || []).map(b => [b.id, b]));
   const got = {}; await Promise.all(L.map(async b => { got[b.id] = own[b.id] || await Data.book(b.id); }));
-  window.Report.show(el, name, itemsOf(L, P, id => got[id]).filter(x => x.p), maxOf(P), { began, startOf, slipped, needFix, earned, fmtT, now, fmtTime, problem: famProblem, fill: el => Pics.fill(el) });
+  const tests = Object.entries(P[TEST] || {}).filter(([k, r]) => /^\d{8}$/.test(k) && r.ok && r.tq).sort(); if (tests.length) { await loadTest(); await window.DTest.load(window.DTest.booksOf(tests.map(x => x[1]))); }
+  window.Report.show(el, name, itemsOf(L, P, id => got[id]).filter(x => x.p), maxOf(P), { tests: tests.map(x => x[1]), testHtml: r => window.DTest.review(r), began, startOf, slipped, needFix, earned, fmtT, now, fmtTime, problem: famProblem, fill: el => Pics.fill(el) });
 }
 // Төстэй жишээ бодолттойгоо. Жишээ нь одтой бодлого биш тул хариуг нь харах нь од, хязгаарт нөлөөлөхгүй.
 const exBox = (ex, go = '') => `<details class="exbox"><summary>🔎 Төстэй жишээ үзэх</summary><p class="q">${ex.q}</p>${ex.pic ? `<div class="pic">${ex.pic}</div>` : ''}<div class="sol">${ex.sol || ''}</div>${go}</details>`;
@@ -1320,7 +1361,7 @@ const Parent = {
     const items = itemsOf(books, P, id => Data.books[id]);
     const cnt = s => items.filter(x => x.s === s).length;
     const total = items.reduce((a, x) => a + earned(x.p), 0), solved = items.filter(x => x.p && x.p.ok).length;
-    const mx = maxOf(P), mxE = mx.reduce((a, p) => a + earned(p), 0);
+    const mx = maxOf(P), mxE = [...mx, ...Object.values(P[TEST] || {})].reduce((a, p) => a + earned(p), 0);
     const wrong = items.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0), last = Math.max(0, ...items.map(x => (x.p && x.p.u) || 0));
     const fb = LS.get('mt_rf', { book: '', st: 'problem' });
     let h = `<div class="filters"><select id="rk">${this.kids.map(k => `<option value="${esc(k.id)}" ${k.id === kid.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
