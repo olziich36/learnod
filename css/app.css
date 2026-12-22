@@ -295,3 +295,4 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .pic svg.iqf{display:block;margin:0 auto;width:100%;max-width:520px;height:auto}
 .pic svg.iqf.iqs{max-width:280px}
 .pic:has(svg.iqf)~.opts{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.findbtn.cont{background:#2fae66;border-color:#2fae66;color:#fff}

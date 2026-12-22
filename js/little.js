@@ -120,8 +120,9 @@ function bindMute() { const b = document.getElementById('ltm'); b.onclick = () =
 const LEVELS = ['🌱', '🌿', '🌳', '🚀'];
 function map(app, st) {
   const cur = book.days.findIndex(d => !dayDone(d, st)), got = book.days.reduce((s, d) => s + starsOf(d.items, st), 0);
-  app.innerHTML = `<div class="lt"><div class="lt-top">${st.home ? `<a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a>` : '<span class="lt-ic" aria-hidden="true">🧠</span>'}<h1>⭐ ${got}${st.rank ? ' ' + st.rank() : ''}</h1>${soundBtn()}</div>
+  app.innerHTML = `<div class="lt"><div class="lt-top">${st.home ? `<a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a>` : '<button class="lt-ic" id="lto" aria-label="Гарах, том хүнд">🚪</button>'}<h1>⭐ ${got}${st.rank ? ' ' + st.rank() : ''}</h1>${soundBtn()}</div>
     <main class="lt-map"><p class="lt-hi">${st.name ? 'Сайн уу, ' + esc(st.name) + '!' : 'Сайн уу!'} Дуртай зургаа дараарай.</p>
+    ${cur >= 0 ? `<a class="lt-go lt-cont" href="#/little/${cur + 1}" aria-label="Үргэлжлүүлэх: ${esc(book.days[cur].title)}"><b>▶</b> ${book.days[cur].sticker}</a>` : ''}
     ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
     ${LEVELS.map((icon, v) => `<h2 class="lt-lv" aria-label="${v + 1}-р шат">${icon}</h2><div class="lt-days">${book.days.map((d, i) => { if ((d.lv || 1) !== v + 1) return ''; const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${i + 1}" class="lt-day${ok ? ' ok' : ''}${i === cur ? ' cur' : ''}" aria-label="${i + 1}. ${esc(d.title)}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; }).join('')}</div>`).join('')}
     <details class="lt-par"><summary>Ээж, аавд</summary>
@@ -129,11 +130,31 @@ function map(app, st) {
       <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй. Хоёр удаа алдвал зөв хариу нь зөөлөн анивчиж тусална. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
       <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
       <p>Даалгаврууд 4–5 насны сэтгэн бодох номуудын төрлүүдээр болон ой санамж, толин зураг, тоолол, судокугийн нэмэлт төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p>
-      ${st.logout ? '<p><button class="btn" id="lto">Гарах</button> Гарвал дахин PIN хэрэгтэй. Гарахгүй бол энэ төхөөрөмж дээр нэвтэрсэн хэвээр байна.</p>' : '<p>Уралдаанд оролцуулах бол эцэг эхийн хэсэгт хүүхдээ нэмээд, нэрээр нь нэвтрүүлнэ.</p>'}</details></main></div>`;
+      ${st.logout ? `<p><b>Гарах:</b> ${st.home ? 'дээд буланд ✕ дараад, нүүр хуудсанд «Гарах».' : 'дээд буланд 🚪 дарна.'} Гарвал дахин нэвтрэхэд PIN хэрэгтэй. Гарахгүй бол энэ төхөөрөмж дээр нэвтэрсэн хэвээр байна.</p>` : '<p>Уралдаанд оролцуулах бол эцэг эхийн хэсэгт хүүхдээ нэмээд, нэрээр нь нэвтрүүлнэ.</p>'}</details></main></div>`;
   bindMute();
   const back = () => { const el = last && document.querySelectorAll('.lt-day')[last - 1]; if (el) el.scrollIntoView({ block: 'center' }); };
   if (st.race) st.race(document.getElementById('ltr')).then(() => { back(); }); else back();
-  const o = document.getElementById('lto'); if (o) o.onclick = () => st.logout();
+  const o = document.getElementById('lto'); if (o) o.onclick = () => leave(app, st, o);
+}
+// Том хүний гарц: бага хүүхэд санамсаргүй гаргахгүйн тулд товчийг нэг секунд гаруй дарж барина. Гараас Enter шууд ажиллана.
+function leave(app, st, from) {
+  const el = document.createElement('div'); el.className = 'lt-leave'; el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Гарах">
+    <button class="lt-stay" aria-label="Үргэлжлүүлэн тоглох">▶ <small>Тоглох</small></button><p>Том хүнд: товчийг <b>дарж барина уу</b>.</p>
+    <button class="lt-hold" data-a="out"><i></i><span>Гарах, өөр хүүхэд нэвтрэх</span></button><button class="lt-hold" data-a="parent"><i></i><span>Эцэг эхийн хэсэг</span></button></div>`;
+  app.firstElementChild.append(el);
+  const close = () => { el.remove(); from.focus(); }, go = a => { el.remove(); if (a === 'out') st.logout(); else location.hash = '#/parent'; };
+  el.onclick = e => { if (e.target === el) close(); };
+  el.onkeydown = e => {
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab') return; const B = [...el.querySelectorAll('button')], i = B.indexOf(document.activeElement); e.preventDefault(); B[(i + (e.shiftKey ? B.length - 1 : 1)) % B.length].focus();
+  };
+  el.querySelector('.lt-stay').onclick = close; el.querySelector('.lt-stay').focus();
+  el.querySelectorAll('.lt-hold').forEach(b => {
+    let t = 0; const stop = () => { clearTimeout(t); b.classList.remove('on'); };
+    b.onpointerdown = () => { stop(); b.classList.add('on'); t = setTimeout(() => go(b.dataset.a), 1200); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.oncontextmenu = e => e.preventDefault();
+    b.onclick = e => { if (e.detail === 0) go(b.dataset.a); };
+  });
 }
 function finish(app, st, d) {
   const last = d.n === book.days.length;
