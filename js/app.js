@@ -278,12 +278,14 @@ async function route() {
   const parts = h.split('/').filter(Boolean); $('.rkup')?.remove();
   try {
     await Data.init();
+    if (parts[0] !== 'chess') window.ChessUI?.stop();
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
     const s = Session.get(), little = parts[0] === 'little';
     if (!little) window.Little?.stop();
     if (!s) return little ? await viewLittle(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
+    if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (parts[0] === 'find') return await viewFind();
     return viewHome();
@@ -297,9 +299,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/little\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -330,7 +332,7 @@ function rankParty(then) {
   const b = $('button', el); b.onclick = close; b.focus(); el.onkeydown = e => { if (e.key === 'Escape') close(); else if (e.key === 'Tab') e.preventDefault(); };
   return true;
 }
-const littleOnly = () => { const L = kidBooks(); return L.length > 0 && L.every(b => b.play); };
+const littleOnly = () => { const L = kidBooks(); return L.some(b => b.play === 'little') && L.every(b => b.play === 'little' || b.all); };
 const littleTmp = {};
 async function viewLittle(parts) {
   window.Little.leo = LEO;
@@ -350,9 +352,27 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtS(myTotal()), rank: () => rankCard(myTotal()), party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+    total: () => fmtS(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><span aria-hidden="true">♞</span><b>Шатар</b><small>${fmtS(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
   });
   if (!parts.length && Prog.synced) rankParty();
+}
+
+/* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
+const loadOnce = {};
+const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Шатрыг ачаалж чадсангүй')); }; document.head.append(el); });
+async function viewChess(parts) {
+  const id = 'chess', kid = Prog.kid, hash = location.hash;
+  if (!window.ChessUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await Promise.all([need('link', { rel: 'stylesheet', href: 'css/chess.css' }), need('script', { src: 'js/chess.js' })]);
+  if (location.hash !== hash) return;
+  await window.ChessUI.view(app, parts, {
+    name: kid.name, home: littleOnly() ? '#/little' : '#/', load: () => Data.book(id), calc: calcE, get: k => Prog.get(id, k), party: rankParty,
+    set(k, v) {
+      const before = myTotal(); Prog.set(id, k, v);
+      const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
+      if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
+    }
+  });
 }
 
 function topBar(right = '') {
@@ -433,7 +453,7 @@ function pinChange() {
 }
 
 /* ---------------- Хүүхдийн нүүр ---------------- */
-function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
+function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
 async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
@@ -490,7 +510,7 @@ function bookCard(b, books) {
     <div class="mini"><i style="width:${b.maxStars ? st / b.maxStars * 100 : 0}%"></i></div>
     ${o.open ? `<span class="btn pri sm" style="align-self:flex-start;margin-top:4px">${solved ? 'Үргэлжлүүлэх ›' : 'Эхлэх ›'}</span>` : `<span class="lock">🔒 «${esc(o.prev.title)}»-аас ${o.need} од цуглуулбал нээгдэнэ (одоо ${o.have}).</span>`}
   </div>`;
-  return o.open ? `<a class="bcard" href="${b.play ? '#/little' : '#/b/' + esc(b.id)}">${inner}</a>` : `<div class="bcard locked" aria-disabled="true">${inner}</div>`;
+  return o.open ? `<a class="bcard" href="${b.play ? '#/' + esc(b.play) : '#/b/' + esc(b.id)}">${inner}</a>` : `<div class="bcard locked" aria-disabled="true">${inner}</div>`;
 }
 
 /* ---------------- Бодлого хайх: сэдэв, хүндрэл ---------------- */
@@ -525,7 +545,7 @@ let CUR = null;
 async function viewBook(id, n, focus) {
   const byDay = !!n;
   const meta = Data.meta(id);
-  if (meta && meta.play) { location.hash = '#/little'; return; }
+  if (meta && meta.play) { location.hash = '#/' + meta.play; return; }
   if (!meta || !(Prog.kid.books || []).includes(id)) { location.hash = '#/'; return; }
   const o = bookOpen(meta, kidBooks().map(b => b.id), x => Prog.bookStars(x));
   if (!o.open) { toast('Энэ дэвтэр хараахан нээгдээгүй байна.'); location.hash = '#/'; return; }
@@ -758,7 +778,7 @@ const Parent = {
   async kidsTab(m, editId) {
     const kid = editId === 'new' ? { id: null, name: '', books: Data.catalog.filter(b => !b.play).map(b => b.id), rewards: [] } : this.kids.find(k => k.id === editId);
     if (kid) {
-      const groups = {}; Data.catalog.forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
+      const groups = {}; Data.catalog.filter(b => !b.all).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
         <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
@@ -898,7 +918,7 @@ const Bank = {
     if (b && di != null && di !== '') return this.dayView(m, b, +di, parts[2]);
     if (b) return this.bookView(m, b);
     m.innerHTML = `<section class="panel"><h2>📚 Бодлогын сан</h2><p>Энд та өөрийн дэвтэр үүсгээд сэдэв, онол, бодлогоо нэмнэ. Доорх аль ч дэвтрийг нээж бодлогыг нь засаж болно. Хадгалмагц хүүхдийн вэб дээр шууд гарна, цуглуулсан од нь хэвээрээ. Дэвтрийг аль хүүхдэд харуулахыг «Хүүхдүүд» хэсгээс сонгоно.</p>
-      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.play ? '<a class="btn sm" href="#/little">Тоглож үзэх</a>' : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
+      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.all ? '<span class="hint">Бүх хүүхдэд</span>' : x.play ? '<a class="btn sm" href="#/little">Тоглож үзэх</a>' : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="#/parent/bank/new">+ Шинэ дэвтэр</a><label class="btn" for="impf">📥 Файлаас оруулах</label><input type="file" id="impf" accept=".json,application/json" class="vh"></p><p class="hint" id="impm" role="status" aria-live="polite"></p></section>`;
     $('#impf').onchange = async e => {
       const f = e.target.files[0], say = t => { const el = $('#impm'); if (el) el.textContent = t; }; if (!f) return;

@@ -198,6 +198,7 @@ function map(app, st) {
     <main class="lt-map">
     <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<a class="lt-go lt-cont" href="#/little/max" aria-label="Дуусдаггүй сорил"><b>▶</b> 🎢</a>'}</div></div>
     ${st.rank ? st.rank() : ''}
+    ${st.chess ? st.chess() : ''}
     ${maxCard(st)}
     <div class="lt-tabs">${has.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small>${w.id === 'pro' && !L.some(d => d.items.some(it => (st.get(it.id) || {}).ok)) ? '<em aria-hidden="true">✨</em>' : ''}</button>`; }).join('')}</div>
     ${W.levels.map(([icon, name, c, l], v) => { const L = mine.filter(d => (d.lv || 1) === v + 1), n = doneIn(L); return `<details class="lt-level" style="--lc:${c};--ll:${l}"${v + 1 === openLv ? ' open' : ''}><summary aria-label="${esc(name)}, ${n}/${L.length} дууссан"><span class="lt-badge${icon.length > 2 ? ' s' : ''}">${icon}</span><span class="lt-bar"><i style="width:${n / L.length * 100}%"></i></span><b>${n === L.length ? '🏅' : `${n}/${L.length}`}</b></summary><div class="lt-days">${L.map(tile).join('')}</div></details>`; }).join('')}
