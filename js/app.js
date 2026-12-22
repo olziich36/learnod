@@ -222,20 +222,23 @@ const dayLeft = () => { const n = Data.dayLimit(); return n ? Math.max(ubDay(now
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
 const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
 const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй!`;
-const fullHtml = back => `<main class="wrap"><section class="panel center dayfull"><div class="hero-leo">${LEO}</div><h2>Өнөөдөр мундаг ажиллалаа!</h2><p>${fullText()}</p><p><a class="btn pri" href="#/fix">✏️ Алдаагаа засах</a> <a class="btn" href="${esc(back)}">Буцах</a></p></section></main>`;
+const fullHtml = back => `<main class="wrap"><section class="panel center dayfull"><div class="hero-leo">${LEO}</div><h2>Өнөөдөр мундаг ажиллалаа!</h2><p>${fullText()}</p><p><a class="btn pri" href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a> <a class="btn" href="${esc(back)}">Буцах</a></p></section></main>`;
 // Алдсан, сэжүүр эсвэл бодолт харсан бодлогыг хэсэг хугацааны дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).
 const FIX_WAIT = 10 * 6e4;
 const fixGain = (d, stars, whole) => { if (!d || !d.ok || d.r) return 0; const g = Math.max(0, stars - (d.e || 0)) / 2; return whole ? Math.ceil(g) : g; };
+const slipped = d => !!(d && (d.w || d.h || d.v && d.self == null || d.self === 0));
+const needFix = d => !!(d && d.ok && !d.r && slipped(d)); // нэг од бодлогод нэмэх од гарахгүй ч дахин бодож засна
+const slipToday = d => [d.ok, d.h, d.v, ...(d.at || []).slice(-1), startOf(d)].some(t => t && ubDay(t) === ubDay(now()));
 const fixWait = d => Math.max(0, Math.ceil((Math.max(d.ok, d.rt || 0) + FIX_WAIT - Date.now()) / 6e4)); // үлдсэн минут
 function mend(b, i, stars, clean, whole) {
-  const d = Prog.get(b, i), g = fixGain(d, stars, whole); if (!g) return 0;
+  const d = Prog.get(b, i), g = fixGain(d, stars, whole); if (!needFix(d)) return 0;
   if (!clean) { Prog.set(b, i, { ...d, rt: Date.now() }); return 0; }
   if (fixWait(d)) return 0;
   Prog.set(b, i, { ...d, e: (d.e || 0) + g, r: Date.now() }); return g;
 }
 function giftToast(before) { const after = myTotal(), r = (Prog.kid.rewards || []).filter(x => before < x.stars && after >= x.stars); if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000); }
 // Тоглоомын хэсгүүдэд (little, chess, quest) өгөх нийтлэг функцүүд
-const rules = (id, whole) => ({ limitNote: () => { const n = Data.settings.dayLimit ?? 100; return n ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return fixGain(d, stars, whole) > 0 && !fixWait(d); }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
+const rules = (id, whole) => ({ limitNote: () => { const n = Data.settings.dayLimit ?? 100; return n ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return needFix(d) && !fixWait(d) ? (slipToday(d) ? 2 : 1) : 0; }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
 
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
@@ -657,7 +660,7 @@ function viewHome() {
     ${dayCard()}
     ${rulesHtml()}
     ${contBtn(books)}
-    <a class="findbtn" href="#/fix">✏️ Алдаагаа засаж од нэмэх</a>
+    <a class="findbtn${dayLeft() ? '' : ' cont'}" href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a>
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
     <section class="panel lb" id="lb"><h2>🏆 Уралдаан</h2><p class="hint">Ачаалж байна…</p></section>
     ${rewards.length ? `<section class="panel"><h2>🎁 Шагнал</h2>${rewards.map(r => `<div class="rw${total >= r.stars ? ' got' : ''}"><span>${total >= r.stars ? '✅' : '🎁'}</span><span class="t">${esc(r.text)}</span><span class="s">${r.stars} ★</span></div>`).join('')}
@@ -727,22 +730,27 @@ async function viewFix() {
   document.documentElement.style.setProperty('--band', '#1d4fc2');
   const top = topBar(`<a class="pill" href="#/">Нүүр</a>`), hash = location.hash;
   app.innerHTML = top + '<p class="loading">Ачаалж байна…</p>';
-  const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => b.play !== 'little' && Prog.data[b.id] && bookOpen(b, ids, x => Prog.bookStars(x)).open);
+  const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => Prog.data[b.id] && bookOpen(b, ids, x => Prog.bookStars(x)).open);
   await Promise.all(L.map(b => Data.book(b.id).catch(() => null)));
   if (location.hash !== hash) return;
-  const redo = [], open = [];
+  const today = [], redo = [], open = []; let done = 0;
   L.forEach(bm => (Data.books[bm.id]?.days || []).forEach((d, di) => d.items.forEach((it, k) => {
-    if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)), g = fixGain(p, it.pr.stars || 1);
-    const x = { bm, d, it, p, g, href: bm.play ? `#/${bm.play}/${bm.play === 'chess' ? d.n : d.id}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` };
-    if (g) redo.push(x); else if (began(p) && !p.ok) open.push(x);
+    if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)), g = fixGain(p, it.pr.stars || 1), m = needFix(p);
+    const x = { bm, d, it, p, g, href: bm.play ? `#/${bm.play}/${bm.play === 'quest' || bm.play === 'eq' ? d.id : d.n}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` };
+    if (p && p.r && ubDay(p.r) === ubDay(now())) done++;
+    if ((m || (slipped(p) && !p.ok)) && slipToday(p)) today.push(x); else if (m) redo.push(x); else if (began(p) && !p.ok) open.push(x);
   })));
-  redo.sort((a, b) => fixWait(a.p) - fixWait(b.p) || b.g - a.g);
+  const wait = x => x.p.ok ? fixWait(x.p) : 0, sort = A => A.sort((a, b) => wait(a) - wait(b) || b.g - a.g); sort(today); sort(redo);
   const row = (x, tag) => `<a class="fitem" href="${esc(x.href)}"><span class="fi">${esc(x.bm.icon || '📘')}</span><span class="fm"><b>${esc(x.d.title)}</b> <span class="starv">${starsTxt(x.it.pr.stars || 1)}</span><span class="fq">${x.it.pr.q || ''}</span></span>${tag}</a>`;
-  const list = (A, tag) => A.slice(0, 100).map(x => row(x, tag(x))).join('') + (A.length > 100 ? `<p class="hint">Эхний 100-г харууллаа (нийт ${A.length}).</p>` : '');
-  app.innerHTML = top + `<main class="wrap"><section class="panel"><h2>✏️ Алдаагаа засах</h2>
+  const list = (A, tag, max = 100) => A.slice(0, max).map(x => row(x, tag(x))).join('') + (A.length > max ? `<p class="hint">Эхний ${max}-г харууллаа (нийт ${A.length}).</p>` : '');
+  const tag = x => { if (!x.p.ok) return '<span class="badge trying">Дуусгах</span>'; const m = fixWait(x.p); return m ? `<span class="badge">⏳ ${m} мин</span>` : `<span class="badge fixed">${x.g ? `+${fmtS(x.g)} ★` : 'Дахин бодох'}</span>`; };
+  const sum = A => { const g = A.reduce((s, x) => s + x.g, 0); return `<p><b>${A.length} бодлого${g ? `, нийт +${fmtS(g)} ★ нөхөж авах боломжтой` : ''}</b></p>`; };
+  app.innerHTML = top + `<main class="wrap">${dayLeft() ? '' : `<section class="daycard full"><b>📅 Өнөөдрийн шинэ бодлого дууслаа</b><small>Одоо доорх алдсан бодлогуудаа дахин бодож оноогоо нөхөж аваарай.</small></section>`}
+    <section class="panel" id="fixtoday"><h2>📝 Өнөөдрийн алдсан бүх бодлогууд</h2>
     <p class="hint">Алдсан, сэжүүр эсвэл бодолт харсан бодлогоо 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг буцааж авна. Дахин алдвал бас 10 минут хүлээнэ. Өдрийн хязгаарт тооцогдохгүй.</p>
-    ${redo.length ? `<p><b>${redo.length} бодлого, нийт +${fmtS(redo.reduce((s, x) => s + x.g, 0))} ★</b></p>` + list(redo, x => { const m = fixWait(x.p); return m ? `<span class="badge">⏳ ${m} мин</span>` : `<span class="badge fixed">+${fmtS(x.g)} ★</span>`; }) : '<p>Засах алдаа алга. Мундаг!</p>'}</section>
-    ${open.length ? `<section class="panel"><h2>Эхэлсэн, дуусаагүй</h2>${list(open, () => '<span class="badge trying">Дуусгах</span>')}</section>` : ''}</main>`;
+    ${today.length ? sum(today) + list(today, tag, 500) : `<p>${done ? 'Өнөөдрийн бүх алдаагаа заслаа. Мундаг!' : 'Өнөөдөр алдсан бодлого алга. Мундаг!'}</p>`}${done ? `<p class="hint">✓ Өнөөдөр ${done} алдаагаа зассан.</p>` : ''}</section>
+    ${redo.length ? `<section class="panel"><h2>✏️ Өмнөх өдрүүдийн алдаа</h2>${sum(redo)}${list(redo, tag)}</section>` : ''}
+    ${open.length ? `<section class="panel"><h2>Эхэлсэн, дуусаагүй</h2>${list(open, tag)}</section>` : ''}</main>`;
 }
 
 /* ---------------- Дэвтэр ---------------- */
@@ -845,8 +853,8 @@ function exHtml(ex, k) {
 // Дахин бодож байгаа бодлогын түр явц: зөв бодох хүртэл хадгалсан явцад хүрэхгүй.
 const REDO = {};
 function fixHtml(p, stars) {
-  const g = fixGain(p, stars); if (!g) return '';
-  const m = fixWait(p); return m ? `<p class="hint">✏️ ${m} минутын дараа алдаагүй дахин бодвол +${fmtS(g)} ★ авна.</p>` : `<button class="solbtn fixbtn" data-a="redo">✏️ Дахин бодож алдаагаа засах <span class="free">+${fmtS(g)} ★</span></button>`;
+  if (!needFix(p)) return ''; const g = fixGain(p, stars), plus = g ? `+${fmtS(g)} ★` : '';
+  const m = fixWait(p); return m ? `<p class="hint">✏️ ${m} минутын дараа ${g ? `алдаагүй дахин бодвол ${plus} авна` : 'дахин бодож алдаагаа засаж болно'}.</p>` : `<button class="solbtn fixbtn" data-a="redo">✏️ Дахин бодож алдаагаа засах ${plus ? `<span class="free">${plus}</span>` : ''}</button>`;
 }
 function prHtml(pr, k) {
   const { id, book, n } = CUR, d = book.days[n - 1], key = ikey(d, d.items[k], k), again = REDO[id + '|' + key], p = again || Prog.get(id, key) || {}, stars = pr.stars || 1;
@@ -898,7 +906,7 @@ function bindPr(k) {
   const rk = id + '|' + key, cur = () => ({ ...(REDO[rk] || Prog.get(id, key) || {}) });
   const save = p => { if (REDO[rk]) { REDO[rk] = p; return; } if (!p.f) p.f = Date.now(); Prog.set(id, key, p); };
   // Шинэ бодлого эхлэх эрх дууссан бол хариултыг авахгүй, тайлбар харуулна.
-  const stop = () => { if (REDO[rk] || may(id, key)) return false; const f = $('#f' + k); f.className = 'fb n'; f.innerHTML = `📅 ${fullText()} <a href="#/fix">✏️ Алдаагаа засах</a>`; return true; };
+  const stop = () => { if (REDO[rk] || may(id, key)) return false; const f = $('#f' + k); f.className = 'fb n'; f.innerHTML = `📅 ${fullText()} <a href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a>`; return true; };
   // Дахин бодолт дууслаа: алдаагүй бол од нэмнэ.
   const redone = clean => { const before = myTotal(); delete REDO[rk]; const g = mend(id, key, stars, clean); rerender(); if (g) afterSolve(g, before, pr, 0); };
   $$('.opt', w).forEach(b => b.onclick = () => {

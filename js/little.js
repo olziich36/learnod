@@ -251,7 +251,7 @@ const allowed = (st, id) => !st.may || st.may(id);
 function full(app, st) {
   gen++; hush();
   // Алдсан даалгаврууд: дарахад тэр даалгавар нь шууд нээгдэнэ
-  const F = st.canFix ? book.days.flatMap(d => d.items.map((it, k) => [d, k, it])).filter(([, , it]) => st.canFix(it.id, it.pr.stars || 1)).slice(0, 8) : [];
+  const F = st.canFix ? book.days.flatMap(d => d.items.map((it, k) => [d, k, it])).map(x => [...x, st.canFix(x[2].id, x[2].pr.stars || 1)]).filter(x => x[3]).sort((a, b) => b[3] - a[3]).slice(0, 12) : [];
   app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">🌙${leo()}</div><h2>Өнөөдөр мундаг тоглолоо!</h2><p>Шинэ даалгавар маргааш нээгдэнэ.</p>${F.length ? `<p>✏️ Алдаагаа зас:</p><div class="lt-days lt-fix">${F.map(([d, k]) => `<a class="lt-day" href="#/little/${d.n}/${k + 1}" aria-label="Алдаагаа засах: ${esc(d.title)}, ${k + 1}"><span>${d.sticker}</span><small>⭐</small></a>`).join('')}</div>` : ''}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
   bindMute(); speak('Өнөөдөр мундаг тоглолоо! Маргааш дахин тоглоорой.');
 }
