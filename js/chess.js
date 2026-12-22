@@ -96,7 +96,7 @@ function botMove(p) {
 }
 
 /* ================= Зураг, дуу ================= */
-const PIC = p => `img/chess/${R.col(p)}${p.toUpperCase()}.svg`;
+const PIC = p => `img/chess/${R.col(p)}${p.toUpperCase()}.svg?2`;
 const piece = p => `<img class="cp" src="${PIC(p)}" alt="" draggable="false">`;
 const warm = [...'KQRBNPkqrbnp'].map(p => { const im = new Image(); im.src = PIC(p); return im; }); // хөлөг дээр анивчихгүйн тулд урьдчилж татна
 const PN = { p: 'хүү', r: 'тэрэг', n: 'морь', b: 'тэмээ', q: 'бэрс', k: 'ноён' };
@@ -119,10 +119,10 @@ function Board(host, opt) {
   const at = s => opt.flip ? [7 - s % 8, s >> 3] : [s % 8, 7 - (s >> 3)];
   host.innerHTML = `<div class="cb" role="grid" aria-label="Шатрын хөлөг">${Array.from({ length: 64 }, (_, i) => { const s = opt.flip ? (i >> 3) * 8 + 7 - i % 8 : (7 - (i >> 3)) * 8 + i % 8, x = i % 8, y = i >> 3; return `<button type="button" class="sq ${(x + y) % 2 ? 'd' : 'l'}" data-s="${s}" tabindex="${i ? -1 : 0}">${x === 0 ? `<i class="rk">${(s >> 3) + 1}</i>` : ''}${y === 7 ? `<i class="fl">${'abcdefgh'[s % 8]}</i>` : ''}</button>`; }).join('')}<div class="stars"></div><div class="men"></div><svg class="arr" viewBox="0 0 80 80" aria-hidden="true"></svg><div class="fx"></div></div>`;
   const cb = host.firstElementChild, men = cb.querySelector('.men'), arr = cb.querySelector('.arr'), fx = cb.querySelector('.fx'), st = cb.querySelector('.stars'), SQ = []; cb.querySelectorAll('.sq').forEach(b => SQ[+b.dataset.s] = b);
-  let M = {}, pos = null, sel = -1, live = false, drag = null;
+  let M = {}, pos = null, sel = -1, live = false, drag = null, held = null, ask = null, downAt = 0;
   const put = (el, s) => { const [x, y] = at(s); el.style.transform = `translate(${x * 100}%,${y * 100}%)`; };
   function sync(p, quick) {
-    const old = M, now = {}, miss = []; pos = p;
+    drop(); unask(); pick(-1); const old = M, now = {}, miss = []; pos = p;
     for (let s = 0; s < 64; s++) { if (!p.b[s]) continue; if (old[s] && old[s].p === p.b[s]) { now[s] = old[s]; delete old[s]; put(now[s].el, s); } else miss.push(s); }
     for (const s of miss) {
       let k = Object.keys(old).find(o => old[o].p === p.b[s]);
@@ -143,31 +143,48 @@ function Board(host, opt) {
   function promo(L, done) {
     const t = L[0][1], [x] = at(t), el = document.createElement('div'); el.className = 'promo'; el.style.left = Math.min(4, x) * 12.5 + '%';
     el.innerHTML = L.map((m, i) => `<button type="button" data-i="${i}" aria-label="${PN[m[2]]}">${piece(pos.t === 'w' ? m[2].toUpperCase() : m[2])}</button>`).join(''); fx.append(el);
-    el.onpointerdown = e => e.stopPropagation(); el.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); el.remove(); done(L[+b.dataset.i]); }); el.querySelector('button').focus({ preventScroll: true });
+    let own = false; el.onpointerdown = e => { own = true; e.stopPropagation(); }; el.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); if (e.detail && !own) return; /* хүүг нүүлгэсэн даралт сонголт болохгүй */ el.remove(); done(L[+b.dataset.i]); }); el.querySelector('button').focus({ preventScroll: true });
   }
+  const unask = () => { if (!ask) return; ask = null; fx.querySelector('.promo')?.remove(); };
   function tryGo(f, t) {
-    const L = opt.can(f).filter(m => m[1] === t); pick(-1); if (!L.length) { opt.bad && opt.bad(f, t); return false; }
-    if (L.length > 1) { live = false; promo(L, m => { live = true; opt.go(m); }); } else opt.go(L[0]); return true;
+    const L = opt.can(f).filter(m => m[1] === t); if (!L.length) { opt.bad && opt.bad(f, t); return false; }
+    pick(-1); if (L.length > 1) { live = false; ask = true; promo(L, m => { ask = null; live = true; opt.go(m); }); } else opt.go(L[0]); return true;
   }
-  const spot = e => { const r = cb.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * 8), y = Math.floor((e.clientY - r.top) / r.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? -1 : opt.flip ? y * 8 + 7 - x : (7 - y) * 8 + x; };
-  const act = s => { if (!live) return; if (sel >= 0 && s !== sel && !opt.own(s)) return void tryGo(sel, s); pick(opt.own(s) && s !== sel ? s : -1); };
+  // near: самбарын захаас хагас нүд хүртэл гадуур тавибал захын нүдэнд тооцно
+  const spot = (e, near = 0) => { const r = cb.getBoundingClientRect(), f = v => v < 0 && v >= -near ? 0 : v >= 8 && v < 8 + near ? 7 : Math.floor(v), x = f((e.clientX - r.left) / r.width * 8), y = f((e.clientY - r.top) / r.height * 8); return x < 0 || y < 0 || x > 7 || y > 7 ? -1 : opt.flip ? y * 8 + 7 - x : (7 - y) * 8 + x; };
+  const act = s => { if (!live) return; if (sel >= 0 && s !== sel && !opt.own(s)) { const f = sel; if (!tryGo(f, s)) pick(-1); return; } pick(opt.own(s) && s !== sel ? s : -1); };
+  // Чирж байсан дүрсийг байранд нь буцаана
+  const drop = () => { if (!drag) return; const d = drag; drag = null; mark('ov', []); d.el.classList.remove('drag'); put(d.el, d.s); };
+  const grab = (s, h, was) => { pick(s); drag = { s, was, id: h.id, x: h.x, y: h.y, el: M[s].el, on: false }; };
   cb.onpointerdown = e => {
-    if (!live || e.button) return; const s = spot(e); if (s < 0) return; fx.querySelector('.promo')?.remove();
-    if (!opt.own(s)) return act(s);
-    const was = sel === s; pick(s); drag = { s, was, x: e.clientX, y: e.clientY, el: M[s].el, on: false }; try { cb.setPointerCapture(e.pointerId); } catch (x) {}
+    if (e.button) return; downAt = Date.now(); if (drag || (held && !held.up)) return; // хоёр дахь хуруу, алганы хүрэлтийг тооцохгүй
+    if (ask) { unask(); live = true; sync(pos); return; } // хувирах дүрс сонгохгүй гадуур дарвал нүүдлийг болино
+    const s = spot(e); if (s < 0) return; const h = { id: e.pointerId, x: e.clientX, y: e.clientY, s, at: Date.now() };
+    try { cb.setPointerCapture(e.pointerId); } catch (x) {}
+    if (!live) { held = h; return; } // өрсөлдөгч нүүж байна: ээлж ирмэгц энэ дүрсийг барина
+    held = null; if (opt.own(s)) grab(s, h, sel === s); else act(s);
   };
   cb.onpointermove = e => {
-    if (!drag) return; if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    if (!drag || e.pointerId !== drag.id) return; if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
     drag.on = true; drag.el.classList.add('drag'); const r = cb.getBoundingClientRect(), w = r.width / 8, up = e.pointerType === 'touch' ? .75 : .5;
-    drag.el.style.transform = `translate(${e.clientX - r.left - w / 2}px,${e.clientY - r.top - w * up}px)`; const o = spot(e); mark('ov', o >= 0 && opt.can(drag.s).some(m => m[1] === o) ? [o] : []);
+    drag.el.style.transform = `translate(${e.clientX - r.left - w / 2}px,${e.clientY - r.top - w * up}px)`; const o = spot(e, .5); mark('ov', o >= 0 && opt.can(drag.s).some(m => m[1] === o) ? [o] : []);
   };
-  cb.onpointerup = e => { if (!drag) return; const d = drag, t = spot(e); drag = null; mark('ov', []); d.el.classList.remove('drag'); if (d.on) { if (t < 0 || t === d.s) put(d.el, d.s); else { d.el.style.transition = 'none'; if (!tryGo(d.s, t)) { d.el.style.transition = ''; put(d.el, d.s); } else setTimeout(() => d.el.style.transition = '', 30); } } else if (d.was) pick(-1); };
-  cb.onpointercancel = () => { if (drag) { drag.el.classList.remove('drag'); put(drag.el, drag.s); drag = null; mark('ov', []); } };
-  cb.onclick = e => { if (e.detail === 0) { const b = e.target.closest('.sq'); if (b) act(+b.dataset.s); } }; // гараас Enter, Space
+  cb.onpointerup = e => {
+    if (held && held.id === e.pointerId) held.up = true; if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; let t = spot(e, .5); drag = null; mark('ov', []); d.el.classList.remove('drag'); if (!d.on) { if (d.was) pick(-1); return; }
+    // Ноёныг тэргэн дээрээ тавибал цайз хийнэ
+    if (t >= 0 && pos.b[d.s].toLowerCase() === 'k' && opt.own(t) && pos.b[t].toLowerCase() === 'r') { const c = opt.can(d.s).find(m => Math.abs(m[1] - d.s) === 2 && (m[1] > d.s) === (t > d.s)); if (c && t >> 3 === d.s >> 3) t = c[1]; }
+    const slip = Math.hypot(e.clientX - d.x, e.clientY - d.y) < cb.clientWidth / 14 && !opt.can(d.s).some(m => m[1] === t); // дарахдаа бага зэрэг гулссан
+    if (t < 0 || t === d.s || slip) return put(d.el, d.s);
+    d.el.style.transition = 'none'; if (!tryGo(d.s, t)) { d.el.style.transition = ''; put(d.el, d.s); } else setTimeout(() => d.el.style.transition = '', 30); // буруу нүдэнд тавибал сонголт, цэгүүд үлдэнэ
+  };
+  cb.onpointercancel = cb.onlostpointercapture = e => { if (held && held.id === e.pointerId) held.up = true; if (drag && drag.id === e.pointerId) drop(); };
+  cb.oncontextmenu = e => e.preventDefault(); // удаан дарахад цэс гарч чирэлтийг таслахгүй
+  cb.onclick = e => { if (e.detail === 0 && Date.now() - downAt > 700) { const b = e.target.closest('.sq'); if (b) act(+b.dataset.s); } }; // гараас Enter, Space
   cb.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], b = e.target.closest('.sq'); if (!d || !b) return; e.preventDefault(); const [x, y] = at(+b.dataset.s), X = x + d[0], Y = y + d[1]; if (X < 0 || Y < 0 || X > 7 || Y > 7) return; const n = SQ[opt.flip ? Y * 8 + 7 - X : (7 - Y) * 8 + X]; b.tabIndex = -1; n.tabIndex = 0; n.focus(); };
   const xy = s => { const [x, y] = at(s); return [x * 10 + 5, y * 10 + 5]; };
   return {
-    el: cb, sync, pick, mark, set live(v) { live = v; cb.classList.toggle('live', v); if (!v) { pick(-1); if (drag) { drag.el.classList.remove('drag'); drag = null; } } }, get live() { return live; },
+    el: cb, sync, pick, mark, set live(v) { unask(); live = v; cb.classList.toggle('live', v); if (!v) { drop(); return pick(-1); } const h = held; held = null; if (h && (!h.up || Date.now() - h.at < 1300) && opt.own(h.s)) { if (h.up) pick(h.s); else grab(h.s, h, false); } }, get live() { return live; },
     last: (...L) => mark('last', L),
     stars: L => { st.innerHTML = L.map(s => { const [x, y] = at(s); return `<span style="transform:translate(${x * 100}%,${y * 100}%)"><b>⭐</b></span>`; }).join(''); },
     arrows: (L, c = '') => { arr.innerHTML = L.map(u => { const [f, t] = R.un(u), [x1, y1] = xy(f), [x2, y2] = xy(t), n = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / n, uy = (y2 - y1) / n, ex = x2 - ux * 3.6, ey = y2 - uy * 3.6; return `<g class="${c}"><path d="M${x1 + ux * 3} ${y1 + uy * 3}L${ex} ${ey}"/><path class="h" d="M${x2} ${y2}L${ex - uy * 2.7} ${ey + ux * 2.7}L${ex + uy * 2.7} ${ey - ux * 2.7}z"/></g>`; }).join(''); },
@@ -279,7 +296,7 @@ function play(app, st, d, k) {
       n.t = me; n.e = -1; const by = R.attacked(n.b, m[1], R.other(me)); if (by >= 0) { wrong(m, 'Аюултай! Энд чамайг иднэ.', by); return back(q); }
       p = n; if (left.includes(m[1])) { left = left.filter(s => s !== m[1]); B.stars(left); snd.star(); } else noise(q, m, n);
       turnTxt(); if (!left.length && !(pr.cap && p.b.some(x => R.col(x) === R.other(me)))) return good(m);
-      if (!solveStars(p, left, pr.cap)) { wrong(m, 'Ингэвэл бүгдийг авч чадахгүй. Эхнээс нь!'); return later(() => reset(), 1300); }
+      if ((q.b[m[1]] || p.b.some(x => x && x.toLowerCase() === 'p' && R.col(x) === me)) && !solveStars(p, left, pr.cap)) { wrong(m, 'Ингэвэл бүгдийг авч чадахгүй. Эхнээс нь!'); return later(() => reset(), 1300); }
       return;
     }
     if (pr.kind === 'open') {
