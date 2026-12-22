@@ -147,3 +147,5 @@
 .lt-mx{flex:1;display:flex;align-items:center;gap:10px;font-size:20px;font-weight:900}.lt-mx span{flex:1;height:16px;border-radius:99px;background:#fff;overflow:hidden;box-shadow:inset 0 0 0 2px #0001}.lt-mx i{display:block;height:100%;background:#ffb81f;border-radius:99px}.lt-up{background:#5b3fd6;color:#fff;border-radius:18px;padding:6px 14px;font-size:34px}
 .eqs.sm{--f:clamp(24px,7.2vw,42px)}.eqs.sm>div{gap:min(1.4vw,8px);padding:8px 10px}.scale.s3{--f:clamp(24px,7.6vw,42px)}.lt-steps:has(>:nth-child(4)) b{padding:4px 9px}
 .lt-tank{display:grid;grid-template-columns:repeat(var(--c),auto)}.lt-tank:has(:nth-child(11)) i{height:20px}
+/* Шатар руу орох товч */
+.lt-chess{display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#3d5a96,#7d9fd6);color:#fff;border-radius:28px;padding:8px 20px 10px 14px;margin:0 0 16px;text-decoration:none;box-shadow:0 5px 0 #2b4275}.lt-chess span{font-size:56px;line-height:1}.lt-chess b{font-size:24px;flex:1;color:inherit}.lt-chess small{font-size:16px;font-weight:900}
