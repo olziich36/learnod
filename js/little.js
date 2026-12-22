@@ -105,7 +105,7 @@ const K = {
   // Нийлбэр нь зорилтот тоо болтол картуудыг сонгоно. Сонгосон картыг дахин дарвал буцна.
   sum(el, pr, api) {
     let miss = 0, end = false; const on = new Set(), sum = () => [...on].reduce((s, i) => s + pr.cards[i], 0);
-    el.innerHTML = `<div class="lt-load"><span class="lt-e">${pr.e}</span><b>${pic('n:' + pr.target)}</b></div><div class="lt-tank" aria-hidden="true">${'<i></i>'.repeat(pr.target)}</div><div class="lt-keys big" style="--c:${pr.cards.length > 4 ? 3 : pr.cards.length}">${pr.cards.map((c, i) => optBtn('n:' + c, i)).join('')}</div>`;
+    el.innerHTML = `<div class="lt-load"><span class="lt-e">${pr.e}</span><b>${pic('n:' + pr.target)}</b></div><div class="lt-tank" style="--c:${Math.min(10, pr.target)}" aria-hidden="true">${'<i></i>'.repeat(pr.target)}</div><div class="lt-keys big" style="--c:${pr.cards.length > 4 ? 3 : pr.cards.length}">${pr.cards.map((c, i) => optBtn('n:' + c, i)).join('')}</div>`;
     const B = [...el.querySelectorAll('.lt-opt')];
     const show = () => { const n = sum(); el.querySelectorAll('.lt-tank i').forEach((x, i) => x.classList.toggle('on', i < n)); B.forEach((b, i) => { b.classList.toggle('yes', on.has(i)); b.setAttribute('aria-pressed', on.has(i)); b.classList.toggle('help', miss >= 2 && !end && pr.sol.includes(i) && !on.has(i)); }); };
     B.forEach((b, i) => b.onclick = () => {
@@ -182,6 +182,11 @@ const WORLDS = [
 const worldOf = d => WORLDS.find(w => w.id === (d.w || 'iq')), levelOf = d => worldOf(d).levels[(d.lv || 1) - 1];
 const tint = d => { const l = levelOf(d); return ` style="--lc:${l[2]};--ll:${l[3]}"`; };
 const lw = { get() { try { return localStorage.getItem('mt_lw') || 'iq'; } catch (e) { return 'iq'; } }, set(v) { try { localStorage.setItem('mt_lw', v); } catch (e) {} } };
+// Дуусдаггүй сорил: өдөрт нэг л мөр хадгална (max-ОООСӨӨ): e од (өдөрт дээд тал нь MAXS), n бодсон, lv түвшин, best дээд түвшин
+const MAXS = 20, pad2 = x => String(x).padStart(2, '0');
+const maxKey = (back = 0) => { const t = new Date(); t.setDate(t.getDate() - back); return `max-${t.getFullYear()}${pad2(t.getMonth() + 1)}${pad2(t.getDate())}`; };
+const maxDay = st => { const t = st.get(maxKey()); if (t && t.n) return { ...t }; for (let i = 1; i < 60; i++) { const p = st.get(maxKey(i)); if (p && p.lv) return { n: 0, e: 0, lv: p.lv, best: p.best || p.lv }; } return { n: 0, e: 0, lv: 4, best: 4 }; };
+const maxCard = st => { const m = maxDay(st); return `<a class="lt-max" href="#/little/max" aria-label="Дуусдаггүй сорил, ${m.lv}-р түвшин, өнөөдөр ${m.e || 0}/${MAXS} од"><span>🎢</span><div><b>∞ Сорил</b><small>⚡${m.lv} · ⭐ ${m.e || 0}/${MAXS}</small></div><b class="go">▶</b></a>`; };
 const leo = () => window.Little.leo ? `<span class="lt-leo" aria-hidden="true">${window.Little.leo}</span>` : '';
 
 function map(app, st) {
@@ -191,13 +196,14 @@ function map(app, st) {
   const tile = d => { const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${d.n}" data-n="${d.n}" class="lt-day${ok ? ' ok' : ''}${d === cur ? ' cur' : ''}" aria-label="${esc(d.title)}, ${n}/${d.items.length}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; };
   app.innerHTML = `<div class="lt lt-home"${tint(cur || mine[0])}><div class="lt-top">${st.home ? `<a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a>` : '<button class="lt-ic" id="lto" aria-label="Гарах, том хүнд">🚪</button>'}<h1><span class="lt-tot">⭐ ${st.total ? st.total() : got}</span></h1>${soundBtn()}</div>
     <main class="lt-map">
-    <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<p class="lt-hi">🏆🎉</p>'}</div></div>
+    <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<a class="lt-go lt-cont" href="#/little/max" aria-label="Дуусдаггүй сорил"><b>▶</b> 🎢</a>'}</div></div>
     ${st.rank ? st.rank() : ''}
+    ${maxCard(st)}
     <div class="lt-tabs">${has.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small>${w.id === 'pro' && !L.some(d => d.items.some(it => (st.get(it.id) || {}).ok)) ? '<em aria-hidden="true">✨</em>' : ''}</button>`; }).join('')}</div>
     ${W.levels.map(([icon, name, c, l], v) => { const L = mine.filter(d => (d.lv || 1) === v + 1), n = doneIn(L); return `<details class="lt-level" style="--lc:${c};--ll:${l}"${v + 1 === openLv ? ' open' : ''}><summary aria-label="${esc(name)}, ${n}/${L.length} дууссан"><span class="lt-badge${icon.length > 2 ? ' s' : ''}">${icon}</span><span class="lt-bar"><i style="width:${n / L.length * 100}%"></i></span><b>${n === L.length ? '🏅' : `${n}/${L.length}`}</b></summary><div class="lt-days">${L.map(tile).join('')}</div></details>`; }).join('')}
     ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
     <details class="lt-par"><summary>Ээж, аавд</summary>
-      <p>Гурван хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 🚀 хүртэл дөрвөн шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. <b>🏰 Сорил</b> нь нэмэх, хасахыг логиктой хослуулсан хамгийн хүнд хэсэг: пирамид, нууц тоо, дэлгүүр, том судоку. Аль ч хэсгээс нь шууд эхэлж болно. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
+      <p>Гурван хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 🚀 хүртэл дөрвөн шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. <b>🏰 Сорил</b> нь нэмэх, хасахыг логиктой хослуулсан хамгийн хүнд хэсэг: пирамид, нууц тоо, дэлгүүр, том судоку. Аль ч хэсгээс нь шууд эхэлж болно. <b>🎢 ∞ Сорил</b> нь бодлогоо өөрөө шинээр зохиодог тул дуусахгүй: дараалан зөв бодвол хүндэрч, алдвал хөнгөрнө (⚡1–12). Бодлого бүр 1 од, өдөрт 20 хүртэл, түүнээс цааш одгүй тоглоно. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
       <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй. Тоогоор бодоход нэг алдвал зураг нь гарч тусална, хоёр алдвал зөв хариу зөөлөн анивчина. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
       <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
       <p>Даалгаврууд 4–5 насны сэтгэн бодох номуудын төрлүүдээр болон ой санамж, толин зураг, судоку, тооны нэмэлт төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p>
@@ -231,7 +237,7 @@ function leave(app, st, from) {
 function finish(app, st, d) {
   const got = starsOf(d.items, st), max = d.items.reduce((s, it) => s + (it.pr.stars || 1), 0), next = book.days.filter(x => worldOf(x) === worldOf(d) && x.n > d.n).find(x => !dayDone(x, st));
   app.innerHTML = `<div class="lt"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">${d.sticker}${leo()}</div><h2>Баяр хүргэе!</h2><p class="lt-got" aria-label="${got} од, ${max}-аас">${'<i>⭐</i>'.repeat(got)}${'<i class="off">⭐</i>'.repeat(Math.max(0, max - got))}</p>
-    ${next ? `<a class="lt-go lt-cont" href="#/little/${next.n}" aria-label="Дараагийн тоглоом: ${esc(next.title)}"><b>▶</b> ${next.sticker}</a>` : ''}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
+    ${next ? `<a class="lt-go lt-cont" href="#/little/${next.n}" aria-label="Дараагийн тоглоом: ${esc(next.title)}"><b>▶</b> ${next.sticker}</a>` : '<a class="lt-go lt-cont" href="#/little/max" aria-label="Дуусдаггүй сорил"><b>▶</b> 🎢</a>'}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
   bindMute(); confetti(app.querySelector('.lt')); snd.win(); window.Praise.done(app.querySelector('.lt'));
 }
 function confetti(el) {
@@ -261,11 +267,39 @@ function play(app, st, d, k) {
   });
   later(() => speak(pr.q), 250); scrollTo(0, 0); window.Praise.warm(d.w === 'pro' || pr.stars >= 3);
 }
+// Дуусдаггүй сорил: 3 дараалан алдаагүй (хурдан бол 2) → түвшин өснө; 2 дараалан олон алдвал буурна
+let run = null;
+function playMax(app, st, pr) {
+  const my = ++gen, G = window.LittleGen, D = maxDay(st); run = run || { up: 0, down: 0, seen: [] };
+  if (!pr) { pr = G.make(D.lv, run.seen); run.seen = [...run.seen, pr.type].slice(-4); }
+  const d = { w: 'pro', lv: D.lv < 5 ? 1 : D.lv < 9 ? 2 : 3, sticker: '🎢' };
+  const show = () => demo(app, st, { ...d, demo: G.build(pr.type, G.RANGE[pr.type][0]) }, 0, () => playMax(app, st, pr));
+  let known = []; try { known = JSON.parse(localStorage.getItem('mt_lx')) || []; } catch (e) {}
+  if (!known.includes(pr.type)) { try { localStorage.setItem('mt_lx', JSON.stringify([...known, pr.type])); } catch (e) {} return show(); } // шинэ төрлийг эхлээд үзүүлнэ
+  app.innerHTML = `<div class="lt"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><div class="lt-mx" role="img" aria-label="${D.lv}-р түвшин, өнөөдөр ${D.e}/${MAXS} од"><b>⚡${D.lv}</b><span><i style="width:${D.e / MAXS * 100}%"></i></span><b>${D.e >= MAXS ? '🏅' : '⭐' + D.e}</b></div>${soundBtn()}</div>
+    <div class="lt-q"><p>${esc(pr.q)}</p><button class="lt-say" id="ltd" aria-label="Жишээ үзэх">👀</button></div><main class="lt-task k-${pr.kind}" id="ltt"></main></div>`;
+  bindMute(); document.getElementById('ltd').onclick = show;
+  const root = app.firstElementChild, t0 = Date.now(), later = (fn, ms) => setTimeout(() => { if (my === gen) fn(); }, ms); let w = 0, over = false;
+  K[pr.kind](document.getElementById('ltt'), pr, {
+    later, mix: true, bad() { if (!over) { snd.no(); w++; } },
+    ok() {
+      if (over) return; over = true; snd.good(); confetti(root); root.classList.add('won');
+      const m = maxDay(st), star = m.e < MAXS; let lv = m.lv;
+      if (!w) { run.up++; run.down = 0; if (run.up >= 3 || (run.up >= 2 && Date.now() - t0 < 15000)) { lv = Math.min(G.MAX, lv + 1); run.up = 0; } }
+      else { run.up = 0; if (w > 1 && ++run.down >= 2) { lv = Math.max(1, lv - 1); run.down = 0; } }
+      st.set(maxKey(), { ...m, ok: Date.now(), n: m.n + 1, e: Math.min(MAXS, m.e + 1), lv, best: Math.max(m.best || 1, lv) });
+      root.insertAdjacentHTML('beforeend', `<div class="lt-plus" role="status">${leo()}${star ? '⭐' : '👏'}${lv > m.lv ? `<b class="lt-up">⚡${lv}</b>` : ''}</div><button class="lt-next" aria-label="Дараагийнх">➜</button>`);
+      const said = window.Praise.ok({ hard: m.n % 2 === 0, w, el: root }), go = () => { if (my === gen) playMax(app, st); };
+      root.querySelector('.lt-next').onclick = go; later(() => { if (!(st.party && st.party(go))) later(go, said ? 2700 : 1700); }, 900);
+    }
+  });
+  scrollTo(0, 0); window.Praise.warm(D.n % 2 === 0);
+}
 // Хөдөлгөөнт жишээ: гар нь зөв хариуг өөрөө дарж үзүүлнэ, үг хэрэггүй.
-function demo(app, st, d, k) {
+function demo(app, st, d, k, back) {
   const my = ++gen, pr = d.demo;
   app.innerHTML = `<div class="lt demo"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1>${d.sticker} 👀</h1>${soundBtn()}</div><div class="lt-q"><p>${esc(pr.q)}</p></div><main class="lt-task k-${pr.kind}" id="ltt" inert></main><span class="lt-hand" aria-hidden="true">👆</span><button class="lt-next" aria-label="Би өөрөө оролдъё">▶</button></div>`;
-  bindMute(); app.querySelector('.lt-next').onclick = () => play(app, st, d, k);
+  bindMute(); app.querySelector('.lt-next').onclick = back || (() => play(app, st, d, k));
   const el = document.getElementById('ltt'), hand = app.querySelector('.lt-hand'), later = (fn, ms) => setTimeout(() => { if (my === gen) fn(); }, ms);
   const run = () => {
     K[pr.kind](el, pr, { later, bad() {}, ok() { snd.good(); later(run, 3200); } });
@@ -292,6 +326,7 @@ window.Little = {
   async view(app, parts, st) {
     gen++; hush(); document.documentElement.classList.add('lt-on');
     if (!book) { app.innerHTML = '<p class="loading">Ачаалж байна…</p>'; book = await fetch('data/iq5.json').then(r => { if (!r.ok) throw new Error('Дасгал ачаалж чадсангүй'); return r.json(); }); }
+    if (parts[0] === 'max') { run = null; last = 0; return playMax(app, st); }
     const d = book.days[+parts[0] - 1]; if (!d) return map(app, st);
     last = d.n; lw.set(worldOf(d).id);
     const k = d.items.findIndex(it => !(st.get(it.id) || {}).ok); (k < 1 ? demo : play)(app, st, d, k < 0 ? 0 : k);
