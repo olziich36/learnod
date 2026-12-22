@@ -246,11 +246,18 @@ function dayUsed(all) {
 const dayLeft = () => { const n = Data.dayLimit(), first = ubDay(now()) === FIRST_DAY; return n ? Math.max(0, first ? n - dayUsed(Prog.data) : 0, freeLeft() || (first ? 0 : n - overUsed())) : Infinity; };
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
 const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
-const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй!`;
-const fullHtml = back => `<main class="wrap"><section class="panel center dayfull"><div class="hero-leo">${LEO}</div><h2>Өнөөдөр мундаг ажиллалаа!</h2><p>${fullText()}</p><p><a class="btn pri" href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a> <a class="btn" href="${esc(back)}">Буцах</a></p></section></main>`;
+const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй, эсвэл Зугааны буланд тоглоорой!`;
+const fullHtml = back => `<main class="wrap"><section class="panel center dayfull"><div class="hero-leo">${LEO}</div><h2>Өнөөдөр мундаг ажиллалаа!</h2><p>${fullText()}</p><p><a class="btn pri" href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a> <a class="btn ok" href="#/fun">🎡 Зугааны булан</a> <a class="btn" href="${esc(back)}">Буцах</a></p></section></main>`;
 // Алдсан, сэжүүр эсвэл бодолт харсан бодлогыг хэсэг хугацааны дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).
 const FIX_WAIT = 10 * 6e4;
 const fixGain = (d, stars, whole) => { if (!d || !d.ok || d.r) return 0; const g = Math.max(0, stars - (d.e || 0)) / 2; return whole ? Math.ceil(g) : g; };
+// Зугааны булан (js/fun.js): өнөөдөр need() шинэ бодлого эхэлсэн, эсвэл өдрийн тоогоо дуусгасан хүүхдэд шөнийн 12 хүртэл нээлттэй.
+// Эхний FREE бодлогоо дуусгаагүй, хязгааргүй хүүхдэд ч мөн адил тоо үйлчилнэ.
+const FunDay = {
+  need: () => Data.baseLimit() || 100,
+  open: () => dayUsed(Prog.data) >= FunDay.need() || dayLeft() === 0,
+  btn: () => FunDay.open() ? homeBar('pur funbtn', '#/fun', '🎡', '<b>Зугааны булан</b><small>Нээлттэй!</small>', 'Тоглох ▶') : homeBar('funbtn shut', '#/fun', '🔒', `<b>Зугааны булан</b><small>Өнөөдөр ${Math.min(dayUsed(Prog.data), FunDay.need())} / ${FunDay.need()} бодлого</small>`)
+};
 const slipped = d => !!(d && (d.w || d.h || d.v && d.self == null || d.self === 0));
 const needFix = d => !!(d && d.ok && !d.r && slipped(d)); // нэг од бодлогод нэмэх од гарахгүй ч дахин бодож засна
 const slipToday = d => [d.ok, d.h, d.v, ...(d.at || []).slice(-1), startOf(d)].some(t => t && ubDay(t) === ubDay(now()));
@@ -271,8 +278,8 @@ const Prog = {
   init(kid, token) { Spent.acc = 0; this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
-    const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0; if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
-    v.u = now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree);
+    const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0, shut = !FunDay.open(); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
+    v.u = now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree); if (shut && FunDay.open() && (dayLeft() || littleOnly())) setTimeout(() => toast('🎡 Зугааны булан нээгдлээ! 🎉', 7000), 2600);
     LS.set('mt_p_' + this.kid.id, this.data); this.q[b + '|' + i] = 1; LS.set('mt_q_' + this.kid.id, this.q);
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 600);
   },
@@ -335,7 +342,7 @@ const Spent = {
   id() { let v = LS.get('mt_tid', ''); if (!v) LS.set('mt_tid', v = Math.random().toString(36).slice(2, 8)); return v; },
   step() {
     const t = Date.now(), d = t - this.tick; this.tick = t;
-    if (!document.hidden && Prog.token && Prog.kid && !location.hash.startsWith('#/parent') && d > 0 && t - this.last < this.IDLE) this.acc += Math.min(d, 3e4);
+    if (!document.hidden && Prog.token && Prog.kid && !/^#\/(parent|fun)/.test(location.hash) && d > 0 && t - this.last < this.IDLE) this.acc += Math.min(d, 3e4);
     if (this.acc >= 6e4) this.save();
   },
   save() {
@@ -425,14 +432,16 @@ async function route() {
     await Data.init();
     if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
+    window.Fun?.stop();
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
     const s = Session.get(), little = parts[0] === 'little';
     if (!little) window.Little?.stop();
-    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : await viewLogin();
+    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
     if (parts[0] === 'family') return await viewFamily();
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
+    if (parts[0] === 'fun') return await viewFun(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
     if (parts[0] === 'find') return await viewFind();
@@ -448,9 +457,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest|eq|find|fix|family)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|quest|eq|fun|find|fix|family)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/(little|chess|quest|eq)\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess|quest|eq|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -463,7 +472,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|quest|eq)\/?|#\/family\/?|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|quest|eq|fun)\/?|#\/family\/?|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -486,7 +495,7 @@ const Fresh = {
       this.ready = true; await this.apply();
     } catch (e) { /* интернэтгүй: дараа дахин шалгана */ }
   },
-  files: cat => ['data/catalog.json', ...cat.flatMap(b => [b.file, ...(b.play ? [`js/${b.play}.js`, `css/${b.play}.css`] : [])]).filter(Boolean)]
+  files: cat => ['data/catalog.json', 'js/fun.js', 'css/fun.css', ...cat.flatMap(b => [b.file, ...(b.play ? [`js/${b.play}.js`, `css/${b.play}.css`] : [])]).filter(Boolean)]
 };
 window.addEventListener('hashchange', () => Fresh.check());
 document.addEventListener('visibilitychange', () => Fresh.check());
@@ -537,7 +546,7 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
   });
   if (!parts.length && Prog.synced) rankParty();
 }
@@ -559,6 +568,17 @@ async function viewChess(parts) {
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     }
   });
+}
+
+/* ---------------- Зугааны булан: js/fun.js, css/fun.css. Анх нээхэд л ачаална ---------------- */
+async function viewFun(parts) {
+  const kid = Session.get() && Prog.kid, hash = location.hash, open = !!Admin.token || FunDay.open(); // админ хэзээ ч үзэж болно
+  if (parts.length && !open) { location.replace('#/fun'); return; }
+  if (!window.Fun) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await Promise.all([need('link', { rel: 'stylesheet', href: 'css/chess.css' }), need('link', { rel: 'stylesheet', href: 'css/fun.css' }), need('script', { src: 'js/chess.js' }), need('script', { src: 'js/fun.js' })]);
+  if (location.hash !== hash) return;
+  const little = !!kid && littleOnly();
+  window.Fun.view(app, parts, { open, used: kid ? dayUsed(Prog.data) : 0, need: FunDay.need(), id: kid ? kid.id : 'try', leo: LEO, home: !kid ? '#/parent' : little ? '#/little' : '#/', fix: little ? '#/little/fix' : '#/fix' });
 }
 
 function topBar(right = '') {
@@ -704,6 +724,7 @@ function rulesList() {
     <li><b>Өндөр одтой бодлогыг сонго.</b> Өдөрт ${n} бодлого л бодох тул ★★★-аас дээш бодлого илүү их од авчирна.</li>` : '<li><b>Өндөр одтой бодлогыг сонго.</b> ★★★-аас дээш бодлого илүү их од авчирна.</li>'}
     <li><b>Яарахгүй, сайн бод.</b> Буруу дарах бүрд 1 од хасагдана. Сэжүүр авбал од 25%, бодолт харвал тал хувиар багасна.</li>
     <li><b>Алдаагаа зас.</b> 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг нэг удаа буцааж авна.${max ? ' Энэ нь өдрийн тоонд орохгүй.' : ''}</li>
+    <li><b>Ажлаа хийчихээд тогло.</b> Өнөөдөр ${FunDay.need()} бодлого бодоход 🎡 Зугааны булан шөнийн 12 цаг хүртэл нээгдэнэ. Тэнд од өгөхгүй.</li>
     ${max ? '<li><b>Шинэ өдөр шөнийн 12 цагт эхэлнэ.</b> Эхэлсэн бодлогоо хэзээ ч дуусгаж болно.</li>' : ''}</ol>`;
 }
 const rulesHtml = () => `<details class="rules" id="rules"><summary class="hbar"><span class="hi" aria-hidden="true">📜</span><span class="ht">Дүрэм</span></summary>${rulesList()}</details>`;
@@ -724,7 +745,7 @@ function limitNotice(wasFree) {
   if (!Data.dayLimit() || littleOnly()) return;
   const left = dayLeft(), n = Data.baseLimit();
   const msg = wasFree && !freeLeft() ? `🔔 Эхний ${FREE} бодлогоо бодлоо! ${ubDay(now()) === FIRST_DAY ? 'Маргаашнаас' : 'Одооноос'} өдөрт ${n} шинэ бодлого. Өндөр одтойг нь сонгоорой!`
-    : freeLeft() ? '' : left === 10 ? '🔔 Өнөөдөр 10 шинэ бодлого үлдлээ. Өндөр одтойг нь сонгоорой!' : left === 0 ? '🔔 Өнөөдрийн шинэ бодлого дууслаа. Одоо алдаагаа засаж од нэмээрэй!' : '';
+    : freeLeft() ? '' : left === 10 ? '🔔 Өнөөдөр 10 шинэ бодлого үлдлээ. Өндөр одтойг нь сонгоорой!' : left === 0 ? '🔔 Өнөөдрийн шинэ бодлого дууслаа. Алдаагаа засаж од нэм, эсвэл 🎡 Зугааны буланд тоглоорой!' : '';
   if (msg) setTimeout(() => toast(msg, 7000), 2500);
 }
 function dayCard() {
@@ -751,6 +772,7 @@ function viewHome() {
     <div id="fam"></div>
     ${eqBtn()}
     ${chessBtn()}
+    ${FunDay.btn()}
     ${rankCard(total, ' hbar')}
     ${(kid.gifts || []).length ? `<section class="daycard"><b>🎁 Нэмэлт од: ${fmtN(kid.bonus)}</b>${kid.gifts.map(g => `<small>${fmtN(g.n)} ★${g.note ? ' · ' + esc(g.note) : ''}</small>`).join('')}</section>` : ''}
     ${dayCard()}

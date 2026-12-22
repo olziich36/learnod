@@ -310,18 +310,21 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .pz{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;width:max-content;max-width:min(92vw,520px);background:#17203d;color:#fff;border-radius:22px;padding:12px 22px;text-align:center;pointer-events:none;box-shadow:0 8px 24px #0003}.pz b{display:block;font-size:21px;font-weight:900;line-height:1.25}.pz span{display:block;font-size:15px;font-weight:700;color:#cfdcff;margin-top:2px}
 .lt .pz{position:absolute;top:70px;bottom:auto;background:#fff;color:#17203d;border:4px solid #ffc21a}.lt .pz span{color:#5a648a}
 @media(prefers-reduced-motion:no-preference){.pz{animation:pzin .3s}}@keyframes pzin{from{opacity:0}}@media print{.pz{display:none}}
-/* Нүүрний товчны нэг стандарт (homeBar, js/app.js). Хэмжээ, зайг зөвхөн энд өөрчилнө. Өнгө: grn, blu, org, эсвэл цагаан */
+/* Нүүрний товчны нэг стандарт (homeBar, js/app.js). Хэмжээ, зайг зөвхөн энд өөрчилнө. Өнгө: grn, blu, org, pur, эсвэл цагаан */
 .hbar{--bg:#fff;--sh:rgba(0,0,0,.07);--fg:var(--ink);box-sizing:border-box;height:60px;margin:16px 0 0;padding:0 14px 0 10px;border-radius:20px;display:flex;align-items:center;gap:12px;background:var(--bg);color:var(--fg);box-shadow:0 5px 0 var(--sh);font-size:18px;font-weight:900;line-height:1.2;text-decoration:none}
 a.hbar:active{transform:translateY(3px);box-shadow:0 2px 0 var(--sh)}
-.hbar.grn{--bg:linear-gradient(120deg,#23955a,#2fae66);--sh:#1b7346;--fg:#fff}.hbar.blu{--bg:linear-gradient(120deg,#0b4a86,#1273b8);--sh:#07305c;--fg:#fff;--go:#0b4a86}.hbar.org{--bg:linear-gradient(120deg,#c2410c,#d9670a);--sh:#8a2f08;--fg:#fff;--go:#8f3604}
+.hbar.grn{--bg:linear-gradient(120deg,#23955a,#2fae66);--sh:#1b7346;--fg:#fff}.hbar.blu{--bg:linear-gradient(120deg,#0b4a86,#1273b8);--sh:#07305c;--fg:#fff;--go:#0b4a86}.hbar.org{--bg:linear-gradient(120deg,#c2410c,#d9670a);--sh:#8a2f08;--fg:#fff;--go:#8f3604}.hbar.pur{--bg:linear-gradient(120deg,#a21caf,#c93b9a);--sh:#6d1277;--fg:#fff;--go:#8b1597}
 .hi{flex:none;width:44px;height:44px;display:grid;place-items:center;font-size:28px;line-height:1}.hi img{width:44px;height:44px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}.eqi{width:44px;height:44px;border-radius:14px;background:#ffc21a;color:#07305c;font-size:29px;font-style:normal;display:grid;place-items:center}
 .ht{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.ht:has(b){display:flex;align-items:baseline;gap:12px;white-space:nowrap}.ht b{font-size:20px;font-weight:900;color:inherit}.ht small{font-size:15px;font-weight:800}
 .hgo{flex:none;box-sizing:border-box;min-width:112px;text-align:center;background:#fff;color:var(--go,var(--ink));font-size:16px;border-radius:99px;padding:8px 12px;white-space:nowrap}
 .rkcard.hbar>div{display:flex;align-items:center;gap:12px;white-space:nowrap}.rkcard.hbar b{font-size:20px}.rkcard.hbar .rkgo{flex:1;min-width:0}.rkcard.hbar .rkic{box-sizing:border-box;width:44px;height:44px;border-width:3px;font-size:25px}
 @media(max-width:800px){.hbar{font-size:16px}.ht:has(b){display:grid;gap:0}.ht small,.rkcard.hbar small{font-size:14px}.hbar .rknx{display:none}
 .rkcard.hbar>div{display:grid;grid-template-columns:1fr auto;gap:3px 8px}.rkcard.hbar b{font-size:17px;overflow:hidden;text-overflow:ellipsis}.rkcard.hbar small{grid-area:1/2}.rkcard.hbar .rkgo{grid-area:2/1/3/3;font-size:16px}.rkcard.hbar .rkbar{height:10px}.rkcard.rkmax>div{grid-template-columns:1fr;gap:0}.rkcard.rkmax small{grid-area:auto}}
-@media(max-width:350px){.rkcard.hbar b{font-size:15px}.rkcard.hbar small{font-size:13px}}
+@media(max-width:350px){.rkcard.hbar b{font-size:15px}.funbtn .ht b{font-size:12.5px!important}.funbtn .hgo{padding:8px;font-size:14px}.rkcard.hbar small{font-size:13px}}
 .bico img{width:46px;height:46px}
+/* Зугааны булангийн товч: урт нэр нь нарийн дэлгэцэд багтана */
+.lt-map .funbtn,.lt-fin .funbtn{margin:0 0 16px;width:100%;text-align:left}
+@media(max-width:480px){.funbtn .ht b{font-size:clamp(13px,4.5vw,18px)}.funbtn .hgo{min-width:0}}
 
 /* Өдрийн хязгаар, алдаагаа засах */
 .daycard{margin:16px 0 0;background:var(--card);border-radius:20px;padding:12px 14px;box-shadow:0 5px 0 rgba(0,0,0,.07)}
@@ -354,3 +357,4 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .exbox{background:#eef3ff;border-radius:14px;padding:0 14px}.exbox summary{cursor:pointer;font-weight:900;padding:12px 0;min-height:44px;color:#1746a0}
 .exbox[open]{padding-bottom:14px}.exbox .pic svg,.exbox .pic img{max-width:100%;height:auto}.exbox .sol{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0}
 @media(max-width:600px){.fex{padding-left:6px}}
+.dayfull .btn{margin:4px 2px}

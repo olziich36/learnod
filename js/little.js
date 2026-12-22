@@ -199,6 +199,7 @@ function map(app, st) {
     <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<a class="lt-go lt-cont" href="#/little/max" aria-label="Дуусдаггүй сорил"><b>▶</b> 🎢</a>'}</div></div>
     ${st.rank ? st.rank() : ''}
     ${st.chess ? st.chess() : ''}
+    ${st.fun ? st.fun() : ''}
     ${maxCard(st)}
     <div class="lt-tabs">${has.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small>${w.id === 'pro' && !L.some(d => d.items.some(it => (st.get(it.id) || {}).ok)) ? '<em aria-hidden="true">✨</em>' : ''}</button>`; }).join('')}</div>
     ${W.levels.map(([icon, name, c, l], v) => { const L = mine.filter(d => (d.lv || 1) === v + 1), n = doneIn(L); return `<details class="lt-level" style="--lc:${c};--ll:${l}"${v + 1 === openLv ? ' open' : ''}><summary aria-label="${esc(name)}, ${n}/${L.length} дууссан"><span class="lt-badge${icon.length > 2 ? ' s' : ''}">${icon}</span><span class="lt-bar"><i style="width:${n / L.length * 100}%"></i></span><b>${n === L.length ? '🏅' : `${n}/${L.length}`}</b></summary><div class="lt-days">${L.map(tile).join('')}</div></details>`; }).join('')}
@@ -252,7 +253,7 @@ function full(app, st) {
   gen++; hush();
   // Алдсан даалгаврууд: дарахад тэр даалгавар нь шууд нээгдэнэ
   const F = st.canFix ? book.days.flatMap(d => d.items.map((it, k) => [d, k, it])).map(x => [...x, st.canFix(x[2].id, x[2].pr.stars || 1)]).filter(x => x[3]).sort((a, b) => b[3] - a[3]).slice(0, 12) : [];
-  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">🌙${leo()}</div><h2>Өнөөдөр мундаг тоглолоо!</h2><p>Шинэ даалгавар маргааш нээгдэнэ.</p>${F.length ? `<p>✏️ Алдаагаа зас:</p><div class="lt-days lt-fix">${F.map(([d, k]) => `<a class="lt-day" href="#/little/${d.n}/${k + 1}" aria-label="Алдаагаа засах: ${esc(d.title)}, ${k + 1}"><span>${d.sticker}</span><small>⭐</small></a>`).join('')}</div>` : ''}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">🌙${leo()}</div><h2>Өнөөдөр мундаг тоглолоо!</h2>${allowed(st, maxKey()) ? '' : '<p>Шинэ даалгавар маргааш нээгдэнэ.</p>'}${st.fun ? st.fun() : ''}${F.length ? `<p>✏️ Алдаагаа зас:</p><div class="lt-days lt-fix">${F.map(([d, k]) => `<a class="lt-day" href="#/little/${d.n}/${k + 1}" aria-label="Алдаагаа засах: ${esc(d.title)}, ${k + 1}"><span>${d.sticker}</span><small>⭐</small></a>`).join('')}</div>` : ''}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
   bindMute(); speak('Өнөөдөр мундаг тоглолоо! Маргааш дахин тоглоорой.');
 }
 function play(app, st, d, k) {
@@ -341,6 +342,7 @@ window.Little = {
   async view(app, parts, st) {
     gen++; hush(); document.documentElement.classList.add('lt-on');
     if (!book) { app.innerHTML = '<p class="loading">Ачаалж байна…</p>'; book = await fetch('data/iq5.json').then(r => { if (!r.ok) throw new Error('Дасгал ачаалж чадсангүй'); return r.json(); }); }
+    if (parts[0] === 'fix') { run = null; last = 0; return full(app, st); } // алдсан даалгаврууд, зургаар
     if (parts[0] === 'max') { run = null; last = 0; return playMax(app, st); }
     const d = book.days[+parts[0] - 1]; if (!d) return map(app, st);
     last = d.n; lw.set(worldOf(d).id);

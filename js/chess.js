@@ -337,7 +337,7 @@ function confetti(el) {
   c.innerHTML = Array.from({ length: 24 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 60}ms;background:${['#ffc21a', '#2fae66', '#3b82f6', '#f0483e'][i % 4]}"></i>`).join(''); el.append(c); setTimeout(() => c.remove(), 2200);
 }
 window.ChessUI = {
-  rules: R, solveStars, botMove, piece,
+  rules: R, solveStars, botMove, piece, Board, snd, mute, confetti, // js/fun.js мөн хэрэглэнэ
   stop() { gen++; window.Praise?.stop(); document.documentElement.classList.remove('ch-on'); },
   async view(app, parts, st) {
     gen++; document.documentElement.classList.add('ch-on');
