@@ -330,3 +330,4 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .rulepop>div{background:var(--card);border-radius:24px;padding:20px;max-width:460px;max-height:100%;overflow:auto;box-sizing:border-box}
 .rulepop h2{margin:0 0 8px}.rulepop ol{margin:0 0 14px;padding-left:22px}.rulepop li{margin:0 0 8px;font-size:15px}.rulepop .btn{width:100%}.rulepop small{display:block;margin-top:10px;text-align:center;color:var(--mute);font-weight:700}
 #toast{width:max-content;box-sizing:border-box}
+.daycard b,.daycard small{display:block}
