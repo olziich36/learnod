@@ -382,6 +382,7 @@ async function viewLittle(parts) {
 }
 
 /* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
+const chessBtn = () => { const b = Data.meta('chess'); return b ? `<a class="chbtn" href="#/chess"><span class="chi" aria-hidden="true">♞</span><span class="cht"><b>Шатар</b><small>${fmtS(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small></span><span class="chgo">Тоглох ▶</span></a>` : ''; };
 const loadOnce = {};
 const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Хэсгийг ачаалж чадсангүй')); }; document.head.append(el); });
 async function viewChess(parts) {
@@ -525,6 +526,7 @@ function viewHome() {
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    ${chessBtn()}
     ${rankCard(total)}
     ${contBtn(books)}
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
