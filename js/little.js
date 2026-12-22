@@ -247,13 +247,15 @@ function confetti(el) {
 }
 const allowed = (st, id) => !st.may || st.may(id);
 // Өдрийн хязгаар дууссан: уншдаггүй хүүхдэд зурагтай дэлгэц
-function full(app) {
+function full(app, st) {
   gen++; hush();
-  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">🌙${leo()}</div><h2>Өнөөдөр мундаг тоглолоо!</h2><p>Шинэ даалгавар маргааш нээгдэнэ.</p><a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
+  // Алдсан даалгаврууд: дарахад тэр даалгавар нь шууд нээгдэнэ
+  const F = st.canFix ? book.days.flatMap(d => d.items.map((it, k) => [d, k, it])).filter(([, , it]) => st.canFix(it.id, it.pr.stars || 1)).slice(0, 8) : [];
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Бүх тоглоом руу буцах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">🌙${leo()}</div><h2>Өнөөдөр мундаг тоглолоо!</h2><p>Шинэ даалгавар маргааш нээгдэнэ.</p>${F.length ? `<p>✏️ Алдаагаа зас:</p><div class="lt-days lt-fix">${F.map(([d, k]) => `<a class="lt-day" href="#/little/${d.n}/${k + 1}" aria-label="Алдаагаа засах: ${esc(d.title)}, ${k + 1}"><span>${d.sticker}</span><small>⭐</small></a>`).join('')}</div>` : ''}<a class="lt-go lt-list" href="#/little" aria-label="Бүх тоглоом руу буцах">🏠</a></main></div>`;
   bindMute(); speak('Өнөөдөр мундаг тоглолоо! Маргааш дахин тоглоорой.');
 }
 function play(app, st, d, k) {
-  if (!allowed(st, d.items[k].id)) return full(app);
+  if (!allowed(st, d.items[k].id)) return full(app, st);
   const my = ++gen, it = d.items[k], pr = it.pr;
   app.innerHTML = `<div class="lt"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><div class="lt-prog" role="img" aria-label="${k + 1}-р даалгавар, нийт ${d.items.length}">${d.items.map((_, i) => `<i class="${i < k ? 'on' : i === k ? 'cur' : ''}"></i>`).join('')}</div>${soundBtn()}</div>
     <div class="lt-q"><p>${esc(pr.q)}</p><button class="lt-say" id="ltd" aria-label="Жишээ дахин үзэх">👀</button><button class="lt-say" id="lts" aria-label="Даалгаврыг унших"${voice() ? '' : ' hidden'}>🗣️</button></div><main class="lt-task k-${pr.kind}" id="ltt"></main></div>`;
@@ -280,7 +282,7 @@ function play(app, st, d, k) {
 // Дуусдаггүй сорил: 3 дараалан алдаагүй (хурдан бол 2) → түвшин өснө; 2 дараалан олон алдвал буурна
 let run = null;
 function playMax(app, st, pr) {
-  if (!allowed(st, maxKey())) return full(app);
+  if (!allowed(st, maxKey())) return full(app, st);
   const my = ++gen, G = window.LittleGen, D = maxDay(st); run = run || { up: 0, down: 0, seen: [] };
   if (!pr) { pr = G.make(D.lv, run.seen); run.seen = [...run.seen, pr.type].slice(-4); }
   const d = { w: 'pro', lv: D.lv < 5 ? 1 : D.lv < 9 ? 2 : 3, sticker: '🎢' };
@@ -308,7 +310,7 @@ function playMax(app, st, pr) {
 }
 // Хөдөлгөөнт жишээ: гар нь зөв хариуг өөрөө дарж үзүүлнэ, үг хэрэггүй.
 function demo(app, st, d, k, back) {
-  if (!back && !allowed(st, d.items[k].id)) return full(app);
+  if (!back && !allowed(st, d.items[k].id)) return full(app, st);
   const my = ++gen, pr = d.demo;
   app.innerHTML = `<div class="lt demo"${tint(d)}><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1>${d.sticker} 👀</h1>${soundBtn()}</div><div class="lt-q"><p>${esc(pr.q)}</p></div><main class="lt-task k-${pr.kind}" id="ltt" inert></main><span class="lt-hand" aria-hidden="true">👆</span><button class="lt-next" aria-label="Би өөрөө оролдъё">▶</button></div>`;
   bindMute(); app.querySelector('.lt-next').onclick = back || (() => play(app, st, d, k));
@@ -341,6 +343,7 @@ window.Little = {
     if (parts[0] === 'max') { run = null; last = 0; return playMax(app, st); }
     const d = book.days[+parts[0] - 1]; if (!d) return map(app, st);
     last = d.n; lw.set(worldOf(d).id);
+    if (d.items[+parts[1] - 1]) return play(app, st, d, +parts[1] - 1);
     const k = d.items.findIndex(it => !(st.get(it.id) || {}).ok); (k < 1 ? demo : play)(app, st, d, k < 0 ? 0 : k);
   }
 };
