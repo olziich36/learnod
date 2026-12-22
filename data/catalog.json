@@ -94,14 +94,14 @@
   "file": "data/iq5.json",
   "color": "#d6407f",
   "unit": "тоглоом",
-  "days": 60,
-  "count": 300,
-  "maxStars": 518,
+  "days": 104,
+  "count": 520,
+  "maxStars": 953,
   "title": "IQ тоглоом",
   "after": null,
   "play": "little",
   "icon": "🧠",
-  "sub": "5 нас · 60 тоглоом, 4 шат · зурагтай, уншихгүй",
+  "sub": "5 нас · 104 тоглоом · IQ, тоо, сорил · зурагтай, уншихгүй",
   "group": "🧠 IQ",
   "order": 30
  },
@@ -149,5 +149,22 @@
   "sub": "7–8-р анги · 5 сэдэв · ★★★–★★★★",
   "group": "🧠 IQ",
   "order": 33
+ },
+ {
+  "id": "chess",
+  "file": "data/chess.json",
+  "color": "#3d5a96",
+  "unit": "хичээл",
+  "days": 40,
+  "count": 200,
+  "maxStars": 500,
+  "title": "Шатар",
+  "after": null,
+  "play": "chess",
+  "all": true,
+  "icon": "♞",
+  "sub": "Бүх хүүхдэд · 40 хичээл · хөнгөнөөс хүнд рүү",
+  "group": "♞ Шатар",
+  "order": 0.5
  }
 ]

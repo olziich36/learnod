@@ -56,7 +56,7 @@ const starsTxt = n => '★'.repeat(Math.max(0, n));
 
 /* ---------------- Цол ---------------- */
 const RANKS = [[0, 'Шинэ аялагч', '🌱'], [20, 'Тоо сонирхогч', '🔢'], [60, 'Ухаалаг ирвэс', '🐆'], [120, 'Бодлогын баатар', '🦸'], [250, 'Сэтгэгч', '🧠'], [400, 'Мастер', '🎓'], [600, 'Аварга', '🏆'], [900, 'Олимпиадын од', '🌟'], [1300, 'Академич', '👑'], [1800, 'Их эрдэмтэн', '🚀'], [2200, 'Домогт бодогч', '🐉'], [2700, 'Сансрын суут ухаантан', '🌌']];
-function rankOf(s) { let r = RANKS[0], next = null; for (let i = 0; i < RANKS.length; i++) { if (s >= RANKS[i][0]) { r = RANKS[i]; next = RANKS[i + 1] || null; } } return { name: r[1], icon: r[2], next }; }
+function rankOf(s) { let r = RANKS[0], next = null; for (let i = 0; i < RANKS.length; i++) { if (s >= RANKS[i][0]) { r = RANKS[i]; next = RANKS[i + 1] || null; } } return { name: r[1], icon: r[2], from: r[0], i: RANKS.indexOf(r), next }; }
 
 /* ---------------- Сервер ---------------- */
 async function rpc(fn, args) {
@@ -297,15 +297,17 @@ const Admin = { get token() { return SS.get('mt_admin', null); }, set(t) { SS.se
 /* ---------------- Чиглүүлэгч ---------------- */
 async function route() {
   const h = location.hash.replace(/^#\/?/, '');
-  const parts = h.split('/').filter(Boolean);
+  const parts = h.split('/').filter(Boolean); $('.rkup')?.remove();
   try {
     await Data.init();
+    if (parts[0] !== 'chess') window.ChessUI?.stop();
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
     const s = Session.get(), little = parts[0] === 'little';
     if (!little) window.Little?.stop();
     if (!s) return little ? await viewLittle(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
+    if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (parts[0] === 'find') return await viewFind();
     return viewHome();
@@ -319,9 +321,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/little\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -333,9 +335,29 @@ window.addEventListener('hashchange', route);
 // Дэвтэр оноосон хүүхэд нэвтэрсэн бол од нь түүнд очиж уралдаанд тооцогдоно. Нэвтрээгүй бол энэ төхөөрөмжид
 // хадгалагдаж, дараа нь нэвтрэхэд шилжинэ. Дэвтэр оноогоогүй хүүхдийн тоглосон нь хадгалагдахгүй.
 const LITTLE = 'iq5';
-const littleOnly = () => { const L = kidBooks(); return L.length > 0 && L.every(b => b.play); };
+// Нийт од: уралдааны самбартай ижил, бодсон бүх дэвтрээр (одоо оноогоогүй болсон дэвтэр ч орно)
+const myTotal = () => Prog.total(Object.keys(Prog.data));
+function rankBar(total) { const r = rankOf(total); return r.next ? `<div class="rkbar" role="img" aria-label="${esc(r.next[1])} цол хүртэл ${fmtS(r.next[0] - total)} од"><i style="width:${(total - r.from) / (r.next[0] - r.from) * 100}%"></i></div>` : ''; }
+function rankCard(total) {
+  const r = rankOf(total);
+  return `<section class="rkcard" aria-label="Миний цол"><span class="rkic">${r.icon}</span><div><b>${esc(r.name)}</b>${r.next ? `<div class="rkgo">${rankBar(total)}<span aria-hidden="true">${r.next[2]}</span></div><small>${fmtS(total)} / ${r.next[0]} ⭐<span class="rknx"> · дараагийн цол: ${esc(r.next[1])}</span></small>` : '<small>Хамгийн дээд цол!</small>'}</div></section>`;
+}
+// Энэ төхөөрөмж дээр баяр хүргээгүй шинэ цол байвал дэлгэцээр дүүрэн харуулна. Хаахад л «үзсэн» гэж тэмдэглэнэ.
+function rankParty(then) {
+  if (!Prog.kid || $('.rkup')) return false;
+  const key = 'mt_rank_' + Prog.kid.id, r = rankOf(myTotal()), seen = LS.get(key, 0);
+  if (r.i <= seen) { if (r.i < seen && Prog.synced) LS.set(key, r.i); return false; }
+  const el = document.createElement('div'), from = document.activeElement; el.className = 'rkup';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Шинэ цол: ${esc(r.name)}"><span class="rkic">${r.icon}</span><p>Чиний цол</p><h2>${esc(r.name)}</h2><button aria-label="Үргэлжлүүлэх">▶</button></div>`;
+  document.body.append(el); window.Little?.cheer(el);
+  const close = () => { LS.set(key, r.i); el.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); if (then) then(); };
+  const b = $('button', el); b.onclick = close; b.focus(); el.onkeydown = e => { if (e.key === 'Escape') close(); else if (e.key === 'Tab') e.preventDefault(); };
+  return true;
+}
+const littleOnly = () => { const L = kidBooks(); return L.some(b => b.play === 'little') && L.every(b => b.play === 'little' || b.all); };
 const littleTmp = {};
 async function viewLittle(parts) {
+  window.Little.leo = LEO;
   const kid = Session.get() && Prog.kid;
   if (!kid) return window.Little.view(app, parts, { name: '', home: '#/', get: k => LS.get('mt_little', {})[k], set: (k, v) => { const g = LS.get('mt_little', {}); v.u = Date.now(); g[k] = v; LS.set('mt_little', g); } });
   if (!(kid.books || []).includes(LITTLE)) return window.Little.view(app, parts, { name: '', home: '#/', get: k => littleTmp[k], set: (k, v) => { littleTmp[k] = v; } });
@@ -345,16 +367,33 @@ async function viewLittle(parts) {
     for (const k in guest) if (guest[k].ok && !Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]);
     LS.del('mt_little');
   }
-  const total = () => Prog.total(kidBooks().map(b => b.id));
   await window.Little.view(app, parts, {
     name: kid.name, home: littleOnly() ? null : '#/', get: k => Prog.get(LITTLE, k),
     set(k, v) {
-      const before = total(); Prog.set(LITTLE, k, v);
-      const after = total(), a = rankOf(before), b = rankOf(after), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
+      const before = myTotal(); Prog.set(LITTLE, k, v);
+      const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
-      else if (a.name !== b.name) toast(`${b.icon} Шинэ цол: ${b.name}!`, 4000);
     },
-    rank: () => rankOf(total()).icon, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+    total: () => fmtS(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><span aria-hidden="true">♞</span><b>Шатар</b><small>${fmtS(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+  });
+  if (!parts.length && Prog.synced) rankParty();
+}
+
+/* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
+const loadOnce = {};
+const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Шатрыг ачаалж чадсангүй')); }; document.head.append(el); });
+async function viewChess(parts) {
+  const id = 'chess', kid = Prog.kid, hash = location.hash;
+  if (!window.ChessUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await Promise.all([need('link', { rel: 'stylesheet', href: 'css/chess.css' }), need('script', { src: 'js/chess.js' })]);
+  if (location.hash !== hash) return;
+  await window.ChessUI.view(app, parts, {
+    name: kid.name, home: littleOnly() ? '#/little' : '#/', load: () => Data.book(id), calc: calcE, get: k => Prog.get(id, k), party: rankParty,
+    set(k, v) {
+      const before = myTotal(); Prog.set(id, k, v);
+      const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
+      if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
+    }
   });
 }
 
@@ -437,23 +476,29 @@ function pinChange() {
 }
 
 /* ---------------- Хүүхдийн нүүр ---------------- */
-function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
+function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
 async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
+// Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
+function contBtn(books) {
+  const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
+  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? `<a class="findbtn cont" href="#/b/${esc(b.id)}/${pos[b.id]}">▶ Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}</a>` : '';
+}
 function viewHome() {
   if (littleOnly()) return location.replace('#/little'); // уншдаггүй хүүхэд шууд зурагт тоглоом руугаа орно
   document.documentElement.style.setProperty('--band', '#1d4fc2');
-  const kid = Prog.kid, books = kidBooks(), total = Prog.total(books.map(b => b.id)), rk = rankOf(total), streak = streakOf(Prog.data);
+  const kid = Prog.kid, books = kidBooks(), total = myTotal(), streak = streakOf(Prog.data);
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
   const nextR = rewards.find(r => total < r.stars);
   const groups = []; books.forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
   app.innerHTML = topBar(`<span class="sync" id="sync"></span><button class="pill" id="cpin" title="PIN солих">🔑 PIN</button><button class="pill" id="out">Гарах</button>`) +
   `<header><div class="wrap khero"><div class="hero-leo" style="width:120px">${LEO}</div><div>
     <h1>Сайн уу, ${esc(kid.name)}!</h1>
-    <div class="bigstar">${STAR}<b>${fmtS(total)}</b><span>од цуглуулсан</span><span class="rank">${rk.icon} ${esc(rk.name)}</span></div>
-    ${rk.next ? `<p style="margin:8px 0 0;color:#dce6ff">Дараагийн цол «${esc(rk.next[1])}» хүртэл ${fmtS(rk.next[0] - total)} од дутуу.</p>` : ''}
+    <div class="bigstar">${STAR}<b>${fmtS(total)}</b><span>од цуглуулсан</span></div>
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    ${rankCard(total)}
+    ${contBtn(books)}
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
     <section class="panel lb" id="lb"><h2>🏆 Уралдаан</h2><p class="hint">Ачаалж байна…</p></section>
     ${rewards.length ? `<section class="panel"><h2>🎁 Шагнал</h2>${rewards.map(r => `<div class="rw${total >= r.stars ? ' got' : ''}"><span>${total >= r.stars ? '✅' : '🎁'}</span><span class="t">${esc(r.text)}</span><span class="s">${r.stars} ★</span></div>`).join('')}
@@ -462,6 +507,7 @@ function viewHome() {
     ${groups.map(g => `${g.name ? `<h2 style="margin:22px 0 0">${esc(g.name)}</h2>` : ''}<div class="cards">${g.list.map(b => bookCard(b, books)).join('')}</div>`).join('') || '<p class="panel">Танд одоогоор дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p>'}
   </main>`;
   loadBoard($('#lb'), Session.get()?.token, kid.id);
+  if (Prog.synced) rankParty();
   $('#cpin').onclick = () => pinChange();
   $('#out').onclick = logout;
   Prog.setState(Prog.state);
@@ -475,7 +521,7 @@ async function loadBoard(el, token, meId) {
     if (!L || L.length < 2) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Өөр хүүхэд нэмэгдэхээр энд уралдааны самбар гарна.</p>'; return; }
     const top = Math.max(1, ...L.map(x => x.stars));
     const wk = L.slice().sort((a, b) => b.week - a.week)[0];
-    el.innerHTML = `<h2>🏆 Уралдаан</h2>${L.map((x, i) => `<div class="lbrow${x.id === meId ? ' me' : ''}"><span class="pos">${MEDAL[i] || (i + 1)}</span>${avatar(x.name, i)}<div class="lbm"><b>${esc(x.name)}${x.id === meId ? ' (чи)' : ''}</b><div class="mini"><i style="width:${x.stars / top * 100}%"></i></div><span class="hint">${x.solved} бодлого · энэ 7 хоногт +${fmtS(+x.week)} ★</span></div><span class="lbs">${fmtS(+x.stars)} ★</span></div>`).join('')}
+    el.innerHTML = `<h2>🏆 Уралдаан</h2>${L.map((x, i) => `<div class="lbrow${x.id === meId ? ' me' : ''}"><span class="pos">${MEDAL[i] || (i + 1)}</span>${avatar(x.name, i)}<div class="lbm"><b>${esc(x.name)}${x.id === meId ? ' (чи)' : ''}</b><span class="rkc">${rankOf(+x.stars).icon} ${esc(rankOf(+x.stars).name)}</span><div class="mini"><i style="width:${x.stars / top * 100}%"></i></div><span class="hint">${x.solved} бодлого · энэ 7 хоногт +${fmtS(+x.week)} ★</span></div><span class="lbs">${fmtS(+x.stars)} ★</span></div>`).join('')}
       ${wk && wk.week > 0 ? `<p class="hint" style="margin:10px 0 0">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${fmtS(+wk.week)} ★)</p>` : ''}`;
   } catch (e) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Интернэт холбогдохоор харагдана.</p>'; }
 }
@@ -487,7 +533,7 @@ function bookCard(b, books) {
     <div class="mini"><i style="width:${b.maxStars ? st / b.maxStars * 100 : 0}%"></i></div>
     ${o.open ? `<span class="btn pri sm" style="align-self:flex-start;margin-top:4px">${solved ? 'Үргэлжлүүлэх ›' : 'Эхлэх ›'}</span>` : `<span class="lock">🔒 «${esc(o.prev.title)}»-аас ${o.need} од цуглуулбал нээгдэнэ (одоо ${o.have}).</span>`}
   </div>`;
-  return o.open ? `<a class="bcard" href="${b.play ? '#/little' : '#/b/' + esc(b.id)}">${inner}</a>` : `<div class="bcard locked" aria-disabled="true">${inner}</div>`;
+  return o.open ? `<a class="bcard" href="${b.play ? '#/' + esc(b.play) : '#/b/' + esc(b.id)}">${inner}</a>` : `<div class="bcard locked" aria-disabled="true">${inner}</div>`;
 }
 
 /* ---------------- Бодлого хайх: сэдэв, хүндрэл ---------------- */
@@ -520,8 +566,9 @@ async function viewFind() {
 /* ---------------- Дэвтэр ---------------- */
 let CUR = null;
 async function viewBook(id, n, focus) {
+  const byDay = !!n;
   const meta = Data.meta(id);
-  if (meta && meta.play) { location.hash = '#/little'; return; }
+  if (meta && meta.play) { location.hash = '#/' + meta.play; return; }
   if (!meta || !(Prog.kid.books || []).includes(id)) { location.hash = '#/'; return; }
   const o = bookOpen(meta, kidBooks().map(b => b.id), x => Prog.bookStars(x));
   if (!o.open) { toast('Энэ дэвтэр хараахан нээгдээгүй байна.'); location.hash = '#/'; return; }
@@ -531,25 +578,26 @@ async function viewBook(id, n, focus) {
   const N = book.days.length;
   if (!n) n = pos[id] || 1;
   n = Math.min(N, Math.max(1, n));
-  pos[id] = n; LS.set('mt_pos_' + Prog.kid.id, pos);
+  pos[id] = n; pos._last = id; LS.set('mt_pos_' + Prog.kid.id, pos);
   document.documentElement.style.setProperty('--band', book.color || '#1d4fc2');
   const unit = book.unit || 'өдөр';
   const sameBook = CUR && CUR.id === id && $('#bookmain');
   CUR = { id, book, n, unit };
   if (!sameBook) {
-    app.innerHTML = topBar(`<span class="sync" id="sync"></span><a class="pill" href="#/">Нүүр</a>`) + `<header><div class="wrap hero"><div>
+    app.innerHTML = topBar(`<span class="sync" id="sync"></span><button class="pill" id="snd" title="Англи магтаалын дуу"></button><a class="pill" href="#/">Нүүр</a>`) + `<header><div class="wrap hero"><div>
       <h1>${esc(book.title)}</h1><p class="lead">${book.lead || ''}</p>
       <div class="score"><div>${STAR}<b id="st">0</b><span>/ <span id="stmax"></span> од</span></div><div>${CHECK}<b id="dd">0</b><span>/ ${N} ${esc(unit)} дууссан</span></div></div>
     </div><div class="map" id="map"></div></div></header>
     <div class="bar"><div class="wrap"><button id="pv" aria-label="Өмнөх">‹ Өмнөх</button><div class="dn" id="dn"></div><button id="nx" aria-label="Дараах">Дараах ›</button></div></div>
     <main class="wrap" id="bookmain"></main>${book.footer ? `<footer><div class="wrap">${book.footer}</div></footer>` : ''}<div class="plus" id="plus"></div>`;
+    const sb = $('#snd'), sd = () => { const m = window.Praise.mute; sb.textContent = m ? '🔇' : '🔊'; sb.setAttribute('aria-label', m ? 'Дууг асаах' : 'Дууг хаах'); }; sd(); sb.onclick = () => { window.Praise.mute = !window.Praise.mute; sd(); };
     $('#pv').onclick = () => { if (CUR.n > 1) location.hash = `#/b/${id}/${CUR.n - 1}`; };
     $('#nx').onclick = () => { if (CUR.n < N) location.hash = `#/b/${id}/${CUR.n + 1}`; };
   }
   renderDay();
   const fe = focus != null && $('#w' + focus);
   if (fe) { fe.scrollIntoView({ block: 'center' }); fe.querySelector('.pr')?.classList.add('flash'); }
-  else window.scrollTo({ top: sameBook ? ($('.bar').offsetTop || 0) : 0 });
+  else window.scrollTo({ top: sameBook || byDay ? ($('.bar').offsetTop || 0) : 0 });
 }
 const itemStars = (it) => it.pr.stars || 1;
 const ikey = (d, it, k) => (it && it.id) || (d.n + '-' + k);
@@ -667,15 +715,15 @@ function bindPr(k) {
         p.pk[jx] = i;
         if (pr.parts.every((_, q) => p.pk[q] != null)) {
           p.ok = Date.now(); p.e = calcE(stars, p);
-          const before = Prog.total(kidBooks().map(x => x.id)); save(p); rerender(); afterSolve(p.e, before); return;
+          const before = myTotal(); save(p); rerender(); afterSolve(p.e, before, pr, p.w); return;
         }
       } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), jx + ':' + i]; p.at = [...(p.at || []), Date.now()]; }
       save(p); rerender(); return;
     }
     if (i === pr.answer) {
       p.ok = Date.now(); p.pick = i; p.e = calcE(stars, p);
-      const before = Prog.total(kidBooks().map(x => x.id));
-      save(p); rerender(); afterSolve(p.e, before);
+      const before = myTotal();
+      save(p); rerender(); afterSolve(p.e, before, pr, p.w);
     } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), i]; p.at = [...(p.at || []), Date.now()]; save(p); rerender(); }
   });
   $$('[data-a]', w).forEach(b => b.onclick = () => {
@@ -690,24 +738,23 @@ function bindPr(k) {
       $('[data-b=yes]', w).onclick = () => { const q = { ...(Prog.get(id, key) || {}) }; if (!q.ok && !q.v) q.v = Date.now(); q.vs = 1; save(q); rerender(); };
     } else if (a === 'reveal') { p.v = Date.now(); save(p); rerender(); }
     else if (a === 'selfok' || a === 'selfbad') {
-      const before = Prog.total(kidBooks().map(x => x.id));
-      p.ok = Date.now(); p.self = a === 'selfok' ? 1 : 0; p.e = p.self ? stars : 0; save(p); rerender(); afterSolve(p.e, before);
+      const before = myTotal();
+      p.ok = Date.now(); p.self = a === 'selfok' ? 1 : 0; p.e = p.self ? stars : 0; save(p); rerender(); afterSolve(p.e, before, pr, p.w);
     }
   });
 }
-function afterSolve(e, before) {
+function afterSolve(e, before, pr, w) {
   const { id, book, n } = CUR, d = book.days[n - 1];
   if (e > 0) { const pl = $('#plus'); pl.textContent = '+' + fmtS(e) + ' ★'; pl.classList.remove('go'); void pl.offsetWidth; pl.classList.add('go'); }
   const got = d.items.reduce((s, it, k) => s + earned(Prog.get(id, ikey(d, it, k))), 0);
   const max = d.items.reduce((s, it) => s + (it.pr ? itemStars(it) : 0), 0);
   $('#ds').textContent = `${fmtS(got)} / ${max} ★`; $('#mt').style.width = (max ? got / max * 100 : 0) + '%';
-  if (dayDone(d, id)) $('#win').classList.add('on');
+  if (dayDone(d, id)) { $('#win').classList.add('on'); window.Praise.done(); } else if (e > 0) { const hard = (pr.stars || 1) >= 3; if (window.Praise.ok({ hard, w })) window.Praise.warm(hard); }
   updateBookScore();
-  const after = Prog.total(kidBooks().map(x => x.id));
+  const after = myTotal();
   const r = (Prog.kid.rewards || []).filter(r => before < r.stars && after >= r.stars);
   if (r.length) { const el = $('#rwd'); el.innerHTML = `🎁 Баяр хүргэе! Чи «${esc(r.map(x => x.text).join('», «'))}» шагнал авах эрхтэй боллоо. Ээж аавдаа хэлээрэй!`; el.classList.add('on'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  const rk0 = rankOf(before), rk1 = rankOf(after);
-  if (rk0.name !== rk1.name) toast(`${rk1.icon} Шинэ цол: ${rk1.name}!`, 4000);
+  setTimeout(rankParty, 900);
 }
 
 /* ---------------- Эцэг эхийн хэсэг ---------------- */
@@ -754,7 +801,7 @@ const Parent = {
   async kidsTab(m, editId) {
     const kid = editId === 'new' ? { id: null, name: '', books: Data.catalog.filter(b => !b.play).map(b => b.id), rewards: [] } : this.kids.find(k => k.id === editId);
     if (kid) {
-      const groups = {}; Data.catalog.forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
+      const groups = {}; Data.catalog.filter(b => !b.all).forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
         <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
@@ -792,13 +839,14 @@ const Parent = {
     books.forEach(bm => { const b = Data.books[bm.id]; if (!b) return; b.days.forEach(d => d.items.forEach((it, k) => { if (!it.pr) return; const p = (P[bm.id] || {})[ikey(d, it, k)]; items.push({ bm, d, k, it, p, s: statusOf(p) }); })); });
     const cnt = s => items.filter(x => x.s === s).length;
     const total = items.reduce((a, x) => a + earned(x.p), 0), solved = items.filter(x => x.p && x.p.ok).length;
+    const mx = Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/.test(k)).map(x => x[1]), mxE = mx.reduce((a, p) => a + earned(p), 0);
     const wrong = items.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0), last = Math.max(0, ...items.map(x => (x.p && x.p.u) || 0));
     const fb = LS.get('mt_rf', { book: '', st: 'problem' });
     let h = `<div class="filters"><select id="rk">${this.kids.map(k => `<option value="${esc(k.id)}" ${k.id === kid.id ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
-      <div class="tiles"><div class="tile"><b>${fmtS(total)} ★</b><span>цуглуулсан од</span></div><div class="tile"><b>${solved} / ${items.length}</b><span>бодсон бодлого</span></div>
+      <div class="tiles"><div class="tile"><b>${fmtS(total + mxE)} ★</b><span>цуглуулсан од</span></div><div class="tile"><b>${solved} / ${items.length}</b><span>бодсон бодлого</span></div>
       <div class="tile"><b>${cnt('perfect')}</b><span>нэг дор зөв</span></div><div class="tile"><b>${cnt('tries')}</b><span>оролдлогоор зөв</span></div>
       <div class="tile"><b class="${cnt('withsol') ? 'bad' : ''}">${cnt('withsol') + cnt('viewed')}</b><span>бодолт харсан</span></div><div class="tile"><b class="${wrong ? 'bad' : ''}">${wrong}</b><span>буруу дарсан</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.xv).length}</b><span>төстэй жишээ харж бодсон</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.h).length}</b><span>сэжүүр авсан</span></div>
-      <div class="tile"><b>${streakOf(P)}</b><span>өдөр дараалсан</span></div><div class="tile"><b style="font-size:18px">${last ? fmtTime(last) : '—'}</b><span>сүүлд бодсон</span></div></div>`;
+      <div class="tile"><b>${streakOf(P)}</b><span>өдөр дараалсан</span></div>${mx.length ? `<div class="tile"><b>${mx.reduce((a, p) => a + (+p.n || 0), 0)}</b><span>∞ Сорилд бодсон, дээд түвшин ⚡${Math.max(...mx.map(p => +p.best || 1))}</span></div>` : ''}<div class="tile"><b style="font-size:18px">${last ? fmtTime(last) : '—'}</b><span>сүүлд бодсон</span></div></div>`;
     h += `<section class="panel"><h2>Дэвтэр, өдөр бүрээр</h2>${books.map(bm => { const b = Data.books[bm.id]; if (!b) return ''; return `<h3 style="margin:14px 0 6px">${esc(bm.title)}</h3><div class="tw"><table class="stt"><thead><tr><th>№</th><th>Сэдэв</th><th>Бодсон</th><th>Од</th><th>Нэг дор</th><th>Бодолт харсан</th><th>Алдаа</th></tr></thead><tbody>${b.days.map(d => { const L = items.filter(x => x.bm.id === bm.id && x.d === d); if (!L.some(x => x.p)) return ''; const st = L.reduce((a, x) => a + earned(x.p), 0), mx = L.reduce((a, x) => a + (x.it.pr.stars || 1), 0); return `<tr><td>${d.n}</td><td>${esc(d.title)}</td><td class="n">${L.filter(x => x.p && x.p.ok).length} / ${L.length}</td><td class="n">${fmtS(st)} / ${mx}</td><td class="n">${L.filter(x => x.s === 'perfect' || x.s === 'self_ok').length}</td><td class="n ${L.some(x => x.s === 'withsol' || x.s === 'viewed') ? 'bad' : ''}">${L.filter(x => x.s === 'withsol' || x.s === 'viewed').length}</td><td class="n ${L.some(x => x.p && x.p.w) ? 'bad' : ''}">${L.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0)}</td></tr>`; }).join('') || '<tr><td colspan="7">Эхлээгүй</td></tr>'}</tbody></table></div>`; }).join('')}</section>`;
     h += `<section class="panel"><h2>Бодлого бүрээр</h2><div class="filters"><select id="fbk"><option value="">Бүх дэвтэр</option>${books.map(b => `<option value="${esc(b.id)}" ${fb.book === b.id ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select>
       <select id="fst"><option value="problem" ${fb.st === 'problem' ? 'selected' : ''}>Анхаарах (алдсан, бодолт харсан)</option><option value="withsol" ${fb.st === 'withsol' ? 'selected' : ''}>Бодолт харж бодсон</option><option value="done" ${fb.st === 'done' ? 'selected' : ''}>Бүх бодсон</option><option value="recent" ${fb.st === 'recent' ? 'selected' : ''}>Сүүлийн 50 үйлдэл</option></select></div><div id="ilist"></div>
@@ -900,7 +948,7 @@ const Bank = {
     if (b && di != null && di !== '') return this.dayView(m, b, +di, parts[2]);
     if (b) return this.bookView(m, b);
     m.innerHTML = `<section class="panel"><h2>📚 Бодлогын сан</h2><p>Энд та өөрийн дэвтэр үүсгээд сэдэв, онол, бодлогоо нэмнэ. Доорх аль ч дэвтрийг нээж бодлогыг нь засаж болно. Хадгалмагц хүүхдийн вэб дээр шууд гарна, цуглуулсан од нь хэвээрээ. Дэвтрийг аль хүүхдэд харуулахыг «Хүүхдүүд» хэсгээс сонгоно.</p>
-      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.play ? '<a class="btn sm" href="#/little">Тоглож үзэх</a>' : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
+      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.all ? '<span class="hint">Бүх хүүхдэд</span>' : x.play ? '<a class="btn sm" href="#/little">Тоглож үзэх</a>' : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="#/parent/bank/new">+ Шинэ дэвтэр</a><label class="btn" for="impf">📥 Файлаас оруулах</label><input type="file" id="impf" accept=".json,application/json" class="vh"></p><p class="hint" id="impm" role="status" aria-live="polite"></p></section>`;
     $('#impf').onchange = async e => {
       const f = e.target.files[0], say = t => { const el = $('#impm'); if (el) el.textContent = t; }; if (!f) return;
