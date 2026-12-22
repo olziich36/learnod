@@ -348,3 +348,9 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 @media(max-width:820px){.khero{grid-template-columns:auto 1fr}#hfix{grid-column:1/-1}#hfix:empty{display:none}}
 @media(max-width:600px){.khero{grid-template-columns:1fr}}
 .linkb{font:inherit;font-size:13px;font-weight:700;color:var(--mute);background:none;border:0;padding:10px;text-decoration:underline;cursor:pointer}
+
+/* Төстэй жишээ: алдааны жагсаалт, эцэг эхийн жагсаалт */
+.fex{padding:0 6px 10px 44px;border-bottom:1px solid var(--skyl)}.fitem:has(+.fex){border-bottom:0}
+.exbox{background:#eef3ff;border-radius:14px;padding:0 14px}.exbox summary{cursor:pointer;font-weight:900;padding:12px 0;min-height:44px;color:#1746a0}
+.exbox[open]{padding-bottom:14px}.exbox .pic svg,.exbox .pic img{max-width:100%;height:auto}.exbox .sol{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0}
+@media(max-width:600px){.fex{padding-left:6px}}

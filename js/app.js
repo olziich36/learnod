@@ -833,7 +833,7 @@ async function fixItems(want = () => true) {
   await Promise.all(L.map(b => Data.book(b.id).catch(() => null)));
   return L.flatMap(bm => (Data.books[bm.id]?.days || []).flatMap((d, di) => d.items.flatMap((it, k) => {
     const p = it.pr && Prog.get(bm.id, ikey(d, it, k)); if (!p) return [];
-    return [{ bm, d, it, p, g: fixGain(p, it.pr.stars || 1), href: bm.play ? `#/${bm.play}/${bm.play === 'quest' || bm.play === 'eq' ? d.id : d.n}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` }];
+    return [{ bm, d, it, p, key: ikey(d, it, k), g: fixGain(p, it.pr.stars || 1), href: bm.play ? `#/${bm.play}/${bm.play === 'quest' || bm.play === 'eq' ? d.id : d.n}/${k + 1}` : `#/b/${bm.id}/${di + 1}/${k}` }];
   })));
 }
 // Нүүр хуудасны мэндчилгээний хажууд: засаад од нэмж авах алдаа хэд байгааг хэлнэ
@@ -857,7 +857,7 @@ async function viewFix() {
     if ((m || (slipped(p) && !p.ok)) && slipToday(p)) today.push(x); else if (m) redo.push(x); else if (began(p) && !p.ok) open.push(x);
   });
   const wait = x => x.p.ok ? fixWait(x.p) : 0, sort = A => A.sort((a, b) => wait(a) - wait(b) || b.g - a.g); sort(today); sort(redo);
-  const row = (x, tag) => `<a class="fitem" href="${esc(x.href)}"><span class="fi">${esc(x.bm.icon || '📘')}</span><span class="fm"><b>${esc(x.d.title)}</b> <span class="starv">${starsTxt(x.it.pr.stars || 1)}</span><span class="fq">${x.it.pr.q || ''}</span></span>${tag}</a>`;
+  const row = (x, tag) => `<a class="fitem" href="${esc(x.href)}"><span class="fi">${esc(x.bm.icon || '📘')}</span><span class="fm"><b>${esc(x.d.title)}</b> <span class="starv">${starsTxt(x.it.pr.stars || 1)}</span><span class="fq">${x.it.pr.q || ''}</span></span>${tag}</a>${x.it.ex ? `<div class="fex" data-b="${esc(x.bm.id)}" data-i="${esc(x.key)}">${exBox(x.it.ex, `<a class="btn pri" href="${esc(x.href)}">Одоо өөрөө бодох ▶</a>`)}</div>` : ''}`;
   const list = (A, tag, max = 100) => A.slice(0, max).map(x => row(x, tag(x))).join('') + (A.length > max ? `<p class="hint">Эхний ${max}-г харууллаа (нийт ${A.length}).</p>` : '');
   const tag = x => { if (!x.p.ok) return '<span class="badge trying">Дуусгах</span>'; const m = fixWait(x.p); return m ? `<span class="badge">⏳ ${m} мин</span>` : `<span class="badge fixed">${x.g ? `+${fmtS(x.g)} ★` : 'Дахин бодох'}</span>`; };
   const sum = A => { const g = A.reduce((s, x) => s + x.g, 0); return `<p><b>${A.length} бодлого${g ? `, нийт +${fmtS(g)} ★ нөхөж авах боломжтой` : ''}</b></p>`; };
@@ -867,6 +867,10 @@ async function viewFix() {
     ${today.length ? sum(today) + list(today, tag, 500) : `<p>${done ? 'Өнөөдрийн бүх алдаагаа заслаа. Мундаг!' : 'Өнөөдөр алдсан бодлого алга. Мундаг!'}</p>`}${done ? `<p class="hint">✓ Өнөөдөр ${done} алдаагаа зассан.</p>` : ''}</section>
     ${redo.length ? `<section class="panel"><h2>✏️ Өмнөх өдрүүдийн алдаа</h2>${sum(redo)}${list(redo, tag)}</section>` : ''}
     ${open.length ? `<section class="panel"><h2>Эхэлсэн, дуусаагүй</h2>${list(open, tag)}</section>` : ''}</main>`;
+  $$('.fex').forEach(w => w.firstElementChild.addEventListener('toggle', e => {
+    if (!e.target.open) return; const { b, i } = w.dataset, p = { ...(Prog.get(b, i) || {}) };
+    p.xv = [...(p.xv || []), Date.now()].slice(-20); Prog.set(b, i, p);
+  }));
 }
 
 /* ---------------- Дэвтэр ---------------- */
@@ -1091,7 +1095,27 @@ const maxOf = P => Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/
 async function weekReport(el, name, rows, books) {
   const P = progOf(rows), L = Data.catalog.filter(b => P[b.id]), own = Object.fromEntries((books || []).map(b => [b.id, b]));
   const got = {}; await Promise.all(L.map(async b => { got[b.id] = own[b.id] || await Data.book(b.id); }));
-  window.Report.show(el, name, itemsOf(L, P, id => got[id]).filter(x => x.p), maxOf(P), { began, startOf, slipped, needFix, earned, fmtT, now });
+  window.Report.show(el, name, itemsOf(L, P, id => got[id]).filter(x => x.p), maxOf(P), { began, startOf, slipped, needFix, earned, fmtT, now, fmtTime, problem: famProblem, fill: el => Pics.fill(el) });
+}
+// Төстэй жишээ бодолттойгоо. Жишээ нь одтой бодлого биш тул хариуг нь харах нь од, хязгаарт нөлөөлөхгүй.
+const exBox = (ex, go = '') => `<details class="exbox"><summary>🔎 Төстэй жишээ үзэх</summary><p class="q">${ex.q}</p>${ex.pic ? `<div class="pic">${ex.pic}</div>` : ''}<div class="sol">${ex.sol || ''}</div>${go}</details>`;
+// Шатрын байрлал: зөвхөн зураг
+const miniBoard = pr => `<div class="mini-ch" role="img" aria-label="Шатрын байрлал">${pr.fen.split(' ')[0].split('/').map((row, y) => [...row.replace(/\d/g, n => ' '.repeat(+n))].map((c, x) => `<span class="${(x + y) % 2 ? 'k' : ''}">${c !== ' ' ? `<img src="img/chess/${/[A-Z]/.test(c) ? 'w' : 'b'}${c.toUpperCase()}.svg?2" alt="">` : pr.kind === 'stars' && pr.s.includes('abcdefgh'[x] + (8 - y)) ? '⭐' : ''}</span>`).join('')).join('')}</div>`;
+const mvTxt = m => `${m.slice(0, 2)} → ${m.slice(2, 4)}`;
+// Алдсан бодлого эцэг эх, админд: асуулт, хүүхдийн сонгосон буруу хариу, зөв хариу, бодолт
+function famProblem(x) {
+  const pr = x.it.pr, p = x.p, picked = p.a || [];
+  if (!pr.q) return '<p class="hint">Энэ нэмэлт дэвтрийн асуултыг зөвхөн админ харна.</p>';
+  const opts = (L, a, bad) => `<ul class="bopts">${L.map((c, i) => `<li class="${i === a ? 'good' : bad(i) ? 'badl' : ''}">${i === a ? '✓ ' : bad(i) ? '✗ ' : ''}${esc(c)}</li>`).join('')}</ul>`;
+  const key = '<p class="hint">✓ зөв хариу, ✗ хүүхдийн сонгосон буруу хариу</p>', sol = t => t ? `<details><summary>📘 Бодолт харах</summary><div class="sol">${t}</div></details>` : '';
+  let h = `<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}`;
+  if (pr.type === 'multi') h += pr.parts.map((pt, j) => (pt.label ? `<p>${esc(pt.label)}</p>` : '') + opts(pt.choices, pt.answer, i => picked.includes(j + ':' + i))).join('') + key;
+  else if (pr.type === 'choice' || pr.choices && typeof pr.choices[0] === 'string' && pr.type !== 'little') h += opts(pr.choices, pr.answer, i => picked.includes(i)) + key;
+  else if (pr.type === 'self') h += `${pr.ans ? `<p><b>Зөв хариу: ${pr.ans}</b></p>` : ''}<p class="hint">Дэвтэр дээрээ бодоод өөрөө шалгадаг бодлого тул хүүхдийн хариу хадгалагдаагүй.</p>`;
+  else if (pr.fen) { const first = pr.tree ? Object.keys(pr.tree)[0] : pr.mv?.[0]; h += (pr.pre ? `<p class="hint">Өрсөлдөгч ${mvTxt(pr.pre)} нүүсний дараа бодно.</p>` : '') + miniBoard(pr) + sol([first ? `<p><b>Эхний зөв нүүдэл:</b> ${mvTxt(first)}</p>` : '', pr.why ? `<p>${pr.why}</p>` : '', ...(pr.tips || []).map(t => `<p>💡 ${t}</p>`)].join('')); return h; }
+  else if (pr.kind === 'eq') { h += `<p><b>Зөв хариу: X = ${esc(pr.s)}</b></p>` + sol([...(pr.steps || []), pr.why || ''].map(t => `<p>${t}</p>`).join('')); return h; }
+  else return h + sol(pr.why || (pr.type === 'little' ? pr.sol : '')) + '<p class="hint">Дэлгэц дээр тоглож боддог даалгавар. Хүүхэдтэйгээ хамт тоглоомыг нь нээж үзээрэй.</p>';
+  return h + sol(pr.sol) + (x.it.ex ? exBox(x.it.ex) : '');
 }
 // Эцэг эх өөрийн энгийн бүртгэлээр (PIN) нэвтэрч, өөрт нь холбосон хүүхдийн тайланг уншина. Холбоосыг серверт шалгана.
 async function viewFamily() {
