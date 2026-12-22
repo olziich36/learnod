@@ -281,3 +281,13 @@ body{background:radial-gradient(circle at 8% 4%,#ffd9ec 0,transparent 32%),radia
 .edit-item .pic img{max-width:100%;height:auto}
 .pic img.ppic{display:block;max-width:100%;margin:0 auto;max-height:560px;min-height:40px;border-radius:8px}
 @media(max-width:560px){.tgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tcell{min-height:84px;padding:8px 4px}.tcell b{font-size:12.5px;overflow-wrap:anywhere}}
+
+/* ---- Бодлогын сан: үзэх ---- */
+.bitem{border:2px solid var(--line,#dfe5fb);border-radius:14px;margin:8px 0;padding:4px 14px}
+.bitem summary{cursor:pointer;padding:8px 0;font-weight:700;line-height:1.4}
+.bitem summary span{display:inline}
+.bitem summary small{display:block;font-size:13px;color:#5a648a}
+.bitem .pic img,.bitem .pic svg{max-width:100%;height:auto}
+.bopts{list-style:none;padding:0;margin:10px 0;display:flex;flex-wrap:wrap;gap:8px}
+.bopts li{padding:6px 12px;border:2px solid #dfe5fb;border-radius:12px}
+.bopts li.good{border-color:#0c8f84;background:#e2f6f3;font-weight:800}
