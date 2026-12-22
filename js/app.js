@@ -436,7 +436,7 @@ function cleanP(d) {
   const o = {};
   for (const k in d || {}) {
     const v = d[k];
-    if (['a', 'at', 'xv', 'th', 'gk', 'tq', 'tx', 'tp'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
+    if (['a', 'at', 'xv', 'th', 'gk', 'tq', 'tx', 'tp', 'tt'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
     else if (k === 'pk') { if (v && typeof v === 'object') o.pk = Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number')); }
     else if (typeof v === 'number') o[k] = v;
   }
@@ -646,15 +646,18 @@ async function viewFun(parts) {
 const loadTest = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css/test.css' }), need('script', { src: 'js/test.js' })]);
 const DayTest = {
   BOOKS: ['wb1', 'wb2', 'wb3', 'phys7', 'olymp7'],
-  // Шалгалтын бодлоготой дэвтэргүй хүүхдэд түвшнийг нь байгаа дэвтрээр нь тааруулна
-  LEVEL: { quest4: ['wb1', 'wb2'], eq4: ['wb1', 'wb2'], iq34: ['wb1'], iq56: ['wb2', 'wb3'], iq78: ['olymp7'] },
   id: () => new Date(ubDay(now()) * 864e5).toISOString().slice(0, 10).replace(/-/g, ''),
   row: () => Prog.get(TEST, DayTest.id()),
-  books() {
-    if (littleOnly()) return [];
-    const kb = kidBooks(), ids = kb.map(b => b.id), L = kb.filter(b => this.BOOKS.includes(b.id) && bookOpen(b, ids, x => Prog.bookStars(x)).open).map(b => b.id);
-    return L.length ? L : [...new Set(ids.flatMap(i => this.LEVEL[i] || []))];
+  // Анги: админ бүртгэлд нь сонгосон бол тэр (books дотор "g5" гэж хадгална), эс бөгөөс оноосон дэвтрээс нь таамаглана
+  GRADES: [4, 5, 6, 7],
+  set: kid => +((kid?.books || []).find(x => /^g\d$/.test(x)) || '').slice(1) || 0,
+  grade() {
+    const g = this.set(Prog.kid); if (g) return g; if (littleOnly()) return 0;
+    const ids = kidBooks().map(b => b.id), n = L => L.filter(b => ids.includes(b)).reduce((a, b) => a + 1 + Object.values(Prog.data[b] || {}).filter(began).length, 0);
+    const lo = n(['wb1', 'wb2', 'wb3', 'wb4', 'quest4', 'eq4', 'iq34']), mid = n(['iq56']), hi = n(['phys7', 'olymp7', 'iq78']);
+    return hi > Math.max(lo, mid) ? 7 : lo ? 4 : mid ? 5 : 0;
   },
+  books() { return { 4: ['wb1', 'wb2'], 5: ['wb2', 'wb3'], 6: ['wb3', 'olymp7'], 7: ['olymp7', 'phys7'] }[this.grade()] || []; },
   // Эхэлсэн, дуусгаагүй шалгалтын асуултын «Гацлаа» заавар хариуг нь хэлэх тул түр хаана. tb: (дэвтрийн дугаар)(өдөр 2 орон)(бодлого 3 орон)
   hides(id, key) {
     const r = Prog.kid && this.row(), n = this.BOOKS.indexOf(id) + 1, [d, k] = key.split('-').map(Number);
@@ -662,7 +665,7 @@ const DayTest = {
   },
   btn() {
     if (!this.books().length) return ''; const r = this.row();
-    return homeBar(r?.ok ? '' : 'org', '#/test', '🎯', `<b>Шалгалт</b><small>${r?.ok ? `${r.sc} / 100 оноо, +${fmtT(r.e)} ⭐` : 'Өдрийн 10 бодлого'}</small>`, r?.ok ? 'Харах' : r?.tq ? 'Цааш' : 'Эхлэх');
+    return homeBar(r?.ok ? '' : 'org', '#/test', '🎯', `<b>Шалгалт</b><small>${r?.ok ? `${r.sc} / 100 оноо, +${fmtT(r.e)} ⭐` : `${this.grade()}-р анги, 10 бодлого`}</small>`, r?.ok ? 'Харах' : r?.tq ? 'Цааш' : 'Эхлэх');
   }
 };
 async function viewTest() {
@@ -670,7 +673,7 @@ async function viewTest() {
   const hash = location.hash; app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
   await loadTest(); if (location.hash !== hash) return;
   await window.DTest.view.show(app, {
-    head: topBar('<a class="pill" href="#/">Буцах</a>'), leo: LEO, ids: DayTest.books(), prog: () => Prog.data, today: DayTest.id, now,
+    head: topBar('<a class="pill" href="#/">Буцах</a>'), leo: LEO, ids: DayTest.books(), grade: DayTest.grade(), prog: () => Prog.data, today: DayTest.id, now,
     get: id => Prog.get(TEST, id), set: (id, v) => Prog.set(TEST, id, v), rows: () => Object.entries(Prog.data[TEST] || {}).sort(),
     here: () => location.hash === hash, sync: () => Prog.pull().catch(() => {}),
     done(e) { const after = myTotal(); giftToast(after - e); rankParty(); }
@@ -822,7 +825,7 @@ function rulesList() {
     <li><b>Яарахгүй, сайн бод.</b> Буруу дарах бүрд 1 од хасагдана. Сэжүүр авбал од 25%, бодолт харвал тал хувиар багасна.</li>
     <li><b>Гацвал 🆘 «Гацлаа» дар.</b> Төстэй бодлогыг алхам алхмаар зааж өгнө, од хасагдахгүй.</li>
     <li><b>Алдаагаа зас.</b> 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг нэг удаа буцааж авна.${max ? ' Энэ нь өдрийн тоонд орохгүй.' : ''}</li>
-    ${DayTest.books().length ? '<li><b>🎯 Өдрийн шалгалт өг.</b> 10 бодлогыг алхам алхмаар бичиж бодоод 10 хүртэл од нэмнэ. Өдөрт нэг удаа, шинэ бодлогын тоонд орохгүй.</li>' : ''}
+    ${DayTest.books().length ? '<li><b>🎯 Өдрийн шалгалт өг.</b> Ангийнхаа 10 бодлогыг алхам алхмаар бодоод 10 хүртэл од нэмнэ. Өдөрт нэг удаа, шинэ бодлогын тоонд орохгүй.</li>' : ''}
     <li><b>Ажлаа хийчихээд тогло.</b> Өнөөдөр ${FunDay.need()} бодлого бодоход 🎡 Зугааны булан шөнийн 12 цаг хүртэл нээгдэнэ. Тэнд од өгөхгүй.</li>
     ${max ? '<li><b>Шинэ өдөр шөнийн 12 цагт эхэлнэ.</b> Эхэлсэн бодлогоо хэзээ ч дуусгаж болно.</li>' : ''}</ol>`;
 }
@@ -1311,6 +1314,7 @@ const Parent = {
         <label>Төрөл<select id="krl">${Object.entries(ROLES).map(([v, t]) => `<option value="${v}" ${(kid.role || 'kid') === v ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="hint" id="krh"></span></label>
         <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина. Энэ нэрээр нэвтэрнэ (эможигүй, кирилл латин аль нь ч болно).</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>Нууц үг <span class="hint">4 цифр эсвэл 6-40 тэмдэгт.${kid.id ? ' Хоосон үлдээвэл хуучнаараа. Мартвал энд шинийг бичнэ.' : ''}</span><input type="text" id="kp" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" ${kid.id ? '' : 'required'} autocomplete="off"></label>
+        <label>Анги <span class="hint">🎯 Өдрийн шалгалтын бодлого энэ ангиар гарна.</span><select id="kgr"><option value="">Автомат: дэвтрээр нь</option>${DayTest.GRADES.map(g => `<option value="g${g}" ${DayTest.set(kid) === g ? 'selected' : ''}>${g}-р анги</option>`).join('')}</select></label>
         <fieldset id="kbk" style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
         <button type="button" class="btn sm" id="k5">5 настай: зөвхөн зурагт IQ тоглоом</button>
         ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${[b, ...Data.catalog.filter(x => x.with === b.id)].map(x => esc(x.title)).join(' + ')} <span class="hint">${b.count + Data.catalog.filter(x => x.with === b.id).reduce((n, x) => n + x.count, 0)} бодлого</span></label>`).join('')).join('')}</fieldset>
@@ -1324,7 +1328,7 @@ const Parent = {
       $('#kf').onsubmit = async e => {
         e.preventDefault();
         const rewards = $('#kr').value.split('\n').map(l => l.match(/^\s*(\d+)\s*[-–:=.]?\s*(.+)$/)).filter(Boolean).map(x => ({ stars: +x[1], text: x[2].trim() }));
-        const k = { id: kid.id, name: $('#kn').value, pin: $('#kp').value.trim() || null, books: $$('#kbk input[type=checkbox]:checked').map(c => c.value), rewards, role: $('#krl').value, day_limit: $('#kdl').value === '' ? null : Math.max(0, Math.min(5000, Math.floor(+$('#kdl').value) || 0)), in_race: $('#krc').checked };
+        const k = { id: kid.id, name: $('#kn').value, pin: $('#kp').value.trim() || null, books: [...$$('#kbk input[type=checkbox]:checked').map(c => c.value), $('#kgr').value].filter(Boolean), rewards, role: $('#krl').value, day_limit: $('#kdl').value === '' ? null : Math.max(0, Math.min(5000, Math.floor(+$('#kdl').value) || 0)), in_race: $('#krc').checked };
         try { const id = await API.adminSaveKid(Admin.token, k); if ($('#kfam')) await API.adminSaveFamily(Admin.token, id, $$('#kfam input:checked').map(c => c.value)); toast('Хадгаллаа.'); location.hash = '#/parent/kids'; } catch (err) { $('#kerr').textContent = errText(err); }
       };
       const roleUi = () => { const v = $('#krl').value; $('#krh').textContent = v === 'admin' ? 'Нүүр хуудсанд нь «⚙️ Админ» товч гарна. Панелд орохдоо админы нууц үгээ заавал оруулна.' : v === 'parent' ? 'Доор хүүхдийг нь холбовол долоо хоногийн тайланг нь харна.' : ''; if ($('#kfam')) $('#kfam').hidden = v === 'kid' && !$('#kfam input:checked'); };
