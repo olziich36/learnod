@@ -416,6 +416,11 @@ function pinChange() {
 /* ---------------- Хүүхдийн нүүр ---------------- */
 function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
 async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
+// Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
+function contBtn(books) {
+  const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
+  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? `<a class="findbtn cont" href="#/b/${esc(b.id)}/${pos[b.id]}">▶ Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}</a>` : '';
+}
 function viewHome() {
   if (littleOnly()) return location.replace('#/little'); // уншдаггүй хүүхэд шууд зурагт тоглоом руугаа орно
   document.documentElement.style.setProperty('--band', '#1d4fc2');
@@ -431,6 +436,7 @@ function viewHome() {
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    ${contBtn(books)}
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
     <section class="panel lb" id="lb"><h2>🏆 Уралдаан</h2><p class="hint">Ачаалж байна…</p></section>
     ${rewards.length ? `<section class="panel"><h2>🎁 Шагнал</h2>${rewards.map(r => `<div class="rw${total >= r.stars ? ' got' : ''}"><span>${total >= r.stars ? '✅' : '🎁'}</span><span class="t">${esc(r.text)}</span><span class="s">${r.stars} ★</span></div>`).join('')}
@@ -497,6 +503,7 @@ async function viewFind() {
 /* ---------------- Дэвтэр ---------------- */
 let CUR = null;
 async function viewBook(id, n, focus) {
+  const byDay = !!n;
   const meta = Data.meta(id);
   if (meta && meta.play) { location.hash = '#/little'; return; }
   if (!meta || !(Prog.kid.books || []).includes(id)) { location.hash = '#/'; return; }
@@ -508,7 +515,7 @@ async function viewBook(id, n, focus) {
   const N = book.days.length;
   if (!n) n = pos[id] || 1;
   n = Math.min(N, Math.max(1, n));
-  pos[id] = n; LS.set('mt_pos_' + Prog.kid.id, pos);
+  pos[id] = n; pos._last = id; LS.set('mt_pos_' + Prog.kid.id, pos);
   document.documentElement.style.setProperty('--band', book.color || '#1d4fc2');
   const unit = book.unit || 'өдөр';
   const sameBook = CUR && CUR.id === id && $('#bookmain');
@@ -526,7 +533,7 @@ async function viewBook(id, n, focus) {
   renderDay();
   const fe = focus != null && $('#w' + focus);
   if (fe) { fe.scrollIntoView({ block: 'center' }); fe.querySelector('.pr')?.classList.add('flash'); }
-  else window.scrollTo({ top: sameBook ? ($('.bar').offsetTop || 0) : 0 });
+  else window.scrollTo({ top: sameBook || byDay ? ($('.bar').offsetTop || 0) : 0 });
 }
 const itemStars = (it) => it.pr.stars || 1;
 const ikey = (d, it, k) => (it && it.id) || (d.n + '-' + k);
