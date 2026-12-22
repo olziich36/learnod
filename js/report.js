@@ -80,7 +80,7 @@ function testsHtml(R, w) {
   return `<section class="wk-dt"><h2>🎯 Өдрийн шалгалт</h2><p>${[a != null ? `📘 Заавартай: <b>${A.length}</b> шалгалт, дунджаар <b>${a}</b> / 100` : '', b != null ? `✍️ Зааваргүй: <b>${B.length}</b> шалгалт, дунджаар <b>${b}</b> / 100` : ''].filter(Boolean).join('<br>')}</p>
     ${a != null && b != null ? `<p class="tip">💡 ${a - b >= 20 ? 'Заавраар сайн бодож байгаа ч өөрөө бодоход хэцүү байна. Алдсан бодлогыг нь хамт дахин бодоорой.' : b >= 70 ? 'Зааваргүй ч сайн бодож байна: аргыг нь ойлгосон.' : 'Хоёуланд нь хэцүү байна. Заавартай бодлогынх нь тайлбарыг хамт уншаарай.'}</p>` : ''}
     <p class="hint">Өдрийг нь дарж бичсэнийг нь хараарай.</p>
-    ${L.map(r => `<details><summary><b>${WD[ubDay(r.ok) + 3 - w * 7]}, ${dm(ubDay(r.ok))}</b><span>${r.ta ? '✍️ Зааваргүй' : '📘 Заавартай'}</span><span>${r.tg ? r.tg + '-р анги, ' : ''}${r.sc} / 100 оноо</span></summary>${R.testHtml(r)}</details>`).join('')}</section>`;
+    ${L.map(r => `<details><summary><b>${WD[ubDay(r.ok) + 3 - w * 7]}, ${dm(ubDay(r.ok))}</b><span>${r.ta ? '✍️ Зааваргүй' : '📘 Заавартай'}</span><span>${r.tg ? r.tg + '-р анги, ' : ''}${r.sc} / 100 оноо</span>${r.tl ? `<span>⏱ ${Math.min(r.tl, Math.max(1, Math.round((r.ok - r.ts) / 6e4)))} / ${r.tl} минут${r.to ? ', цаг дууссан' : ''}</span>` : ''}</summary>${R.testHtml(r)}</details>`).join('')}</section>`;
 }
 
 function mistakes(a, hasP) {
