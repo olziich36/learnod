@@ -47,7 +47,11 @@ const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="1
 const BULB = '<svg viewBox="0 0 34 40" aria-hidden="true"><circle cx="17" cy="15" r="12" fill="var(--sun)" stroke="var(--ink)" stroke-width="2"/><rect x="11" y="27" width="12" height="9" rx="3" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/></svg>';
 const LEO = '<svg viewBox="0 0 80 80" aria-hidden="true"><path d="M14 26 L10 8 L28 18Z M66 26 L70 8 L52 18Z" fill="#e9edf3" stroke="#17203d" stroke-width="2.5" stroke-linejoin="round"/><circle cx="40" cy="44" r="30" fill="#f1f4f8" stroke="#17203d" stroke-width="2.5"/><g fill="#5b6478"><circle cx="24" cy="30" r="3"/><circle cx="31" cy="23" r="2.5"/><circle cx="49" cy="23" r="2.5"/><circle cx="56" cy="30" r="3"/><circle cx="19" cy="46" r="2.5"/><circle cx="61" cy="46" r="2.5"/><circle cx="40" cy="19" r="2.5"/></g><ellipse cx="30" cy="42" rx="5" ry="6" fill="#7fc6a4" stroke="#17203d" stroke-width="2"/><ellipse cx="50" cy="42" rx="5" ry="6" fill="#7fc6a4" stroke="#17203d" stroke-width="2"/><circle cx="31" cy="43" r="2.4" fill="#17203d"/><circle cx="51" cy="43" r="2.4" fill="#17203d"/><path d="M36 53 h8 l-4 5z" fill="#e88a8a" stroke="#17203d" stroke-width="1.5" stroke-linejoin="round"/><path d="M40 58 q-6 6 -12 2 M40 58 q6 6 12 2" fill="none" stroke="#17203d" stroke-width="2" stroke-linecap="round"/><path d="M8 22 q-6 10 0 16" fill="none" stroke="#2563d9" stroke-width="5" stroke-linecap="round"/><path d="M8 16 q32 -20 64 0" fill="none" stroke="#e2412f" stroke-width="6" stroke-linecap="round"/></svg>';
 const AV_COLORS = ['#ffd54a', '#8fd3c9', '#ffb3a8', '#b9cdfa', '#c8e6a0', '#f5c2e7'];
-const avatar = (name, i) => `<span class="avatar" style="background:${AV_COLORS[i % AV_COLORS.length]}">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+// Нэр эможигоор эхэлбэл тэр нь зураг болно: уншиж чадахгүй хүүхэд өөрийгөө танина.
+const avatar = (name, i) => {
+  const n = (name || '?').trim(), em = n.match(/^\p{Extended_Pictographic}(\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/u);
+  return `<span class="avatar" style="background:${AV_COLORS[i % AV_COLORS.length]}">${esc(em ? em[0] : n.charAt(0).toUpperCase())}</span>`;
+};
 const starsTxt = n => '★'.repeat(Math.max(0, n));
 
 /* ---------------- Цол ---------------- */
@@ -315,6 +319,7 @@ async function refreshMe() {
     await Prog.pull();
     if (!/^#\/(b|parent|little)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
+    else if (/^#\/little\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -323,13 +328,29 @@ async function refreshMe() {
 window.addEventListener('hashchange', route);
 
 /* ---------------- IQ тоглоом (5 нас): js/little.js ---------------- */
-// Дэвтэр оноосон хүүхэд нэвтэрсэн бол явц нь түүнд, үгүй бол энэ төхөөрөмжид хадгалагдана.
+// Дэвтэр оноосон хүүхэд нэвтэрсэн бол од нь түүнд очиж уралдаанд тооцогдоно. Нэвтрээгүй бол энэ төхөөрөмжид
+// хадгалагдаж, дараа нь нэвтрэхэд шилжинэ. Дэвтэр оноогоогүй хүүхдийн тоглосон нь хадгалагдахгүй.
 const LITTLE = 'iq5';
+const littleOnly = () => { const L = kidBooks(); return L.length > 0 && L.every(b => b.play); };
+const littleTmp = {};
 async function viewLittle(parts) {
-  const mine = Prog.kid && Session.get() && (Prog.kid.books || []).includes(LITTLE), guest = LS.get('mt_little', {});
-  if (mine && Object.keys(guest).length) { for (const k in guest) if (!Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]); LS.del('mt_little'); }
-  await window.Little.view(app, parts, mine ? { name: Prog.kid.name, home: '#/', get: k => Prog.get(LITTLE, k), set: (k, v) => Prog.set(LITTLE, k, v) }
-    : { name: '', home: '#/', get: k => LS.get('mt_little', {})[k], set: (k, v) => { const g = LS.get('mt_little', {}); v.u = Date.now(); g[k] = v; LS.set('mt_little', g); } });
+  const kid = Session.get() && Prog.kid;
+  if (!kid) return window.Little.view(app, parts, { name: '', home: '#/', get: k => LS.get('mt_little', {})[k], set: (k, v) => { const g = LS.get('mt_little', {}); v.u = Date.now(); g[k] = v; LS.set('mt_little', g); } });
+  if (!(kid.books || []).includes(LITTLE)) return window.Little.view(app, parts, { name: '', home: '#/', get: k => littleTmp[k], set: (k, v) => { littleTmp[k] = v; } });
+  const guest = LS.get('mt_little', {});
+  for (const k in guest) if (!Prog.get(LITTLE, k)?.ok) Prog.set(LITTLE, k, guest[k]);
+  LS.del('mt_little');
+  const total = () => Prog.total(kidBooks().map(b => b.id));
+  await window.Little.view(app, parts, {
+    name: kid.name, home: littleOnly() ? null : '#/', get: k => Prog.get(LITTLE, k),
+    set(k, v) {
+      const before = total(); Prog.set(LITTLE, k, v);
+      const after = total(), a = rankOf(before), b = rankOf(after), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
+      if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
+      else if (a.name !== b.name) toast(`${b.icon} Шинэ цол: ${b.name}!`, 4000);
+    },
+    rank: () => rankOf(total()).icon, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+  });
 }
 
 function topBar(right = '') {
@@ -346,7 +367,7 @@ async function viewLogin() {
     ${kids.length ? `<div class="kids">${kids.map((k, i) => `<button class="kidbtn" data-id="${esc(k.id)}" data-i="${i}">${avatar(k.name, i)}${esc(k.name)}</button>`).join('')}</div>`
       : Data.settings.familyOnly === true ? `<div class="panel center"><p>Энэ төхөөрөмж шинэ байна. Ээж аав нэг удаа нэвтэрсний дараа хүүхдүүдийн нэр энд гарна.</p><a class="btn pri" href="#/parent">Эцэг эх нэвтрэх</a></div>`
       : `<div class="panel center"><p>Одоохондоо хүүхэд бүртгэгдээгүй байна.</p><a class="btn pri" href="#/parent">Эцэг эх: хүүхдээ нэмэх</a></div>`}
-    <a class="lt-entry" href="#/little"><span>🧠</span><div>IQ тоглоом<small>5 настай хүүхдэд, нэвтрэхгүйгээр тоглоно</small></div></a>
+    <a class="lt-entry" href="#/little"><span>🧠</span><div>IQ тоглоом<small>5 настай хүүхдэд. Уралдаанд орох бол дээрээс нэрээ дарна</small></div></a>
     ${CLOUD ? '' : '<p class="hint center" style="margin-top:22px">Энэ төхөөрөмж дээр хадгална. Олон төхөөрөмжөөс орохын тулд эцэг эх Supabase тохируулна.</p>'}
   </div>`;
   $$('.kidbtn').forEach(b => b.onclick = () => pinPad(kids.find(k => k.id === b.dataset.id), +b.dataset.i));
@@ -413,7 +434,9 @@ function pinChange() {
 
 /* ---------------- Хүүхдийн нүүр ---------------- */
 function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => (k.books || []).includes(b.id)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
+async function logout() { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
 function viewHome() {
+  if (littleOnly()) return location.replace('#/little'); // уншдаггүй хүүхэд шууд зурагт тоглоом руугаа орно
   document.documentElement.style.setProperty('--band', '#1d4fc2');
   const kid = Prog.kid, books = kidBooks(), total = Prog.total(books.map(b => b.id)), rk = rankOf(total), streak = streakOf(Prog.data);
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
@@ -436,7 +459,7 @@ function viewHome() {
   </main>`;
   loadBoard($('#lb'), Session.get()?.token, kid.id);
   $('#cpin').onclick = () => pinChange();
-  $('#out').onclick = async () => { await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); };
+  $('#out').onclick = logout;
   Prog.setState(Prog.state);
 }
 const MEDAL = ['🥇', '🥈', '🥉'];
@@ -729,13 +752,15 @@ const Parent = {
     if (kid) {
       const groups = {}; Data.catalog.forEach(b => (groups[b.group || 'Бусад'] = groups[b.group || 'Бусад'] || []).push(b));
       m.innerHTML = `<form class="panel form" id="kf"><h2>${kid.id ? esc(kid.name) + ' — засах' : 'Хүүхэд нэмэх'}</h2>
-        <label>Нэр<input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
+        <label>Нэр <span class="hint">Уншдаггүй хүүхдийн нэрийн өмнө эможи тавибал (🐰 Нэр) түүгээр өөрийгөө танина.</span><input type="text" id="kn" value="${esc(kid.name)}" required maxlength="30"></label>
         <label>PIN (4 цифр)${kid.id ? ' <span class="hint">хоосон үлдээвэл хуучнаараа. Хүүхэд мартвал энд шинийг бичнэ.</span>' : ''}<input type="text" id="kp" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" ${kid.id ? '' : 'required'} autocomplete="off"></label>
         <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:900;font-size:14px;margin-bottom:4px">Дэвтрүүд</legend>
+        <button type="button" class="btn sm" id="k5">5 настай: зөвхөн зурагт IQ тоглоом</button>
         ${Object.entries(groups).map(([g, list]) => `<p class="hint" style="margin:8px 0 2px">${esc(g)}</p>` + list.map(b => `<label class="chk"><input type="checkbox" value="${esc(b.id)}" ${(kid.books || []).includes(b.id) ? 'checked' : ''}> ${esc(b.title)} <span class="hint">${b.count} бодлого</span></label>`).join('')).join('')}</fieldset>
         <label>Шагнал (мөр бүрт: од - шагнал)<textarea id="kr" placeholder="50 - Кино үзэх&#10;150 - Дуртай хоол&#10;300 - Шинэ ном">${esc((kid.rewards || []).map(r => r.stars + ' - ' + r.text).join('\n'))}</textarea></label>
         <p class="err" id="kerr"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">Хадгалах</button><a class="btn" href="#/parent/kids">Болих</a>${kid.id ? '<button type="button" class="btn no" id="kdel">Устгах</button>' : ''}</div></form>`;
+      $('#k5').onclick = () => $$('#kf input[type=checkbox]').forEach(c => { c.checked = c.value === LITTLE; });
       $('#kf').onsubmit = async e => {
         e.preventDefault();
         const rewards = $('#kr').value.split('\n').map(l => l.match(/^\s*(\d+)\s*[-–:=.]?\s*(.+)$/)).filter(Boolean).map(x => ({ stars: +x[1], text: x[2].trim() }));

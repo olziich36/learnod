@@ -1,7 +1,8 @@
 /* IQ тоглоом — 5 настай хүүхдийн зурагтай даалгавар (data/iq5.json).
    Уншиж чадахгүй хүүхдэд зориулсан: тоглоом бүр хөдөлгөөнт жишээгээр эхэлнэ,
-   нэг дэлгэцэд нэг даалгавар, буруу дарахад од хасагдахгүй.
-   window.Little.view(app, parts, store) — store: { get(key), set(key, data), name, home } */
+   нэг дэлгэцэд нэг даалгавар. Од нь бусад хүүхдийнхтэй адил: анх удаа зөв бол бүтэн, буруу дарах бүрд −1, доод тал нь 1.
+   Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй.
+   window.Little.view(app, parts, store) — store: { get(key), set(key, data), name, home, rank?, race?(el), logout? } */
 (() => {
 'use strict';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,7 +49,7 @@ const optBtn = (t, i, lab = '') => `<button class="lt-opt" data-i="${i}"${lab ? 
 const K = {
   choose(el, pr, api) {
     const ana = pr.stage[0] === 'ana', st = ana ? pr.stage.slice(1).concat('op:?') : pr.stage;
-    el.innerHTML = `${!st.length ? '' : ana ? `<div class="lt-ana">${pic(st[0])}<b>➜</b>${pic(st[1])}${pic(st[2])}<b>➜</b>${pic(st[3])}</div>` : `<div class="lt-stage${st.length > 4 ? ' seq' : ''}">${st.map(pic).join('')}</div>`}<div class="lt-opts${pr.pics.length % 2 ? '' : pr.pics.length === 4 && /lt-sud/.test(st[0]) ? ' four' : ' two'}">${pr.pics.map((t, i) => optBtn(t, i, pr.choices[i])).join('')}</div>`;
+    el.innerHTML = `${!st.length ? '' : ana ? `<div class="lt-ana">${pic(st[0])}<b>➜</b>${pic(st[1])}${pic(st[2])}<b>➜</b>${pic(st[3])}</div>` : `<div class="lt-stage${st.length > 4 ? ' seq' : ''}${st.length > 6 ? ' long' : ''}" style="--k:${st.length}">${st.map(pic).join('')}</div>`}<div class="lt-opts${pr.pics.length % 2 ? '' : pr.pics.length === 4 && /lt-sud|lt-bal/.test(st.join('')) ? ' four' : ' two'}">${pr.pics.map((t, i) => optBtn(t, i, pr.choices[i])).join('')}</div>`;
     let miss = 0;
     el.querySelectorAll('.lt-opt').forEach(b => b.onclick = () => {
       const i = +b.dataset.i;
@@ -75,7 +76,7 @@ const K = {
   },
   pairs(el, pr, api) {
     let open = [], done = 0, lock = false;
-    el.innerHTML = `<div class="lt-cards" style="--c:${pr.cards.length > 8 ? 5 : pr.cards.length > 6 ? 4 : 3}">${pr.cards.map((c, i) => `<button class="lt-card" data-i="${i}" aria-label="Хаалттай карт ${i + 1}"><span>${c}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="lt-cards" style="--c:${pr.cards.length > 10 ? 4 : pr.cards.length > 8 ? 5 : pr.cards.length > 6 ? 4 : 3}">${pr.cards.map((c, i) => `<button class="lt-card" data-i="${i}" aria-label="Хаалттай карт ${i + 1}"><span>${c}</span></button>`).join('')}</div>`;
     el.querySelectorAll('.lt-card').forEach(b => b.onclick = () => {
       if (lock || b.classList.contains('up')) return;
       b.classList.add('up'); snd.tap(); open.push(b); if (open.length < 2) return;
@@ -110,26 +111,33 @@ const K = {
 };
 
 /* ---------- Дэлгэцүүд ---------- */
-let book = null, gen = 0;
+let book = null, gen = 0, last = 0; // last: сүүлд тоглосон тоглоом, жагсаалт руу буцахад тэр хавьд нь очно
+const starsOf = (items, st) => items.reduce((s, it) => { const p = st.get(it.id); return s + (p && p.ok ? p.e || 0 : 0); }, 0);
 const dayDone = (d, st) => d.items.every(it => (st.get(it.id) || {}).ok);
 const soundBtn = () => `<button class="lt-ic" id="ltm" aria-label="Дуу асаах, унтраах">${pref.mute ? '🔇' : '🔊'}</button>`;
 function bindMute() { const b = document.getElementById('ltm'); b.onclick = () => { pref.mute = !pref.mute; b.textContent = pref.mute ? '🔇' : '🔊'; if (pref.mute) hush(); else snd.tap(); }; }
 
+const LEVELS = ['🌱', '🌿', '🌳', '🚀'];
 function map(app, st) {
-  const cur = book.days.findIndex(d => !dayDone(d, st)), got = book.days.filter(d => dayDone(d, st)).length;
-  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a><h1>⭐ IQ тоглоом</h1>${soundBtn()}</div>
-    <main class="lt-map"><p class="lt-hi">${st.name ? 'Сайн уу, ' + esc(st.name) + '!' : 'Сайн уу!'} ${got ? `Чи ${got} од цуглуулжээ.` : 'Дуртай зургаа дараарай.'}</p>
-    <div class="lt-days">${book.days.map((d, i) => { const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${i + 1}" class="lt-day${ok ? ' ok' : ''}${i === cur ? ' cur' : ''}" aria-label="${i + 1}. ${esc(d.title)}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; }).join('')}</div>
+  const cur = book.days.findIndex(d => !dayDone(d, st)), got = book.days.reduce((s, d) => s + starsOf(d.items, st), 0);
+  app.innerHTML = `<div class="lt"><div class="lt-top">${st.home ? `<a class="lt-ic" href="${esc(st.home)}" aria-label="Гарах">✕</a>` : '<span class="lt-ic" aria-hidden="true">🧠</span>'}<h1>⭐ ${got}${st.rank ? ' ' + st.rank() : ''}</h1>${soundBtn()}</div>
+    <main class="lt-map"><p class="lt-hi">${st.name ? 'Сайн уу, ' + esc(st.name) + '!' : 'Сайн уу!'} Дуртай зургаа дараарай.</p>
+    ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
+    ${LEVELS.map((icon, v) => `<h2 class="lt-lv" aria-label="${v + 1}-р шат">${icon}</h2><div class="lt-days">${book.days.map((d, i) => { if ((d.lv || 1) !== v + 1) return ''; const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${i + 1}" class="lt-day${ok ? ' ok' : ''}${i === cur ? ' cur' : ''}" aria-label="${i + 1}. ${esc(d.title)}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; }).join('')}</div>`).join('')}
     <details class="lt-par"><summary>Ээж, аавд</summary>
-      <p>16 тоглоом, тоглоом бүрт 5 даалгавар. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг тул хүүхэд уншихгүйгээр ойлгоно. 👀 товч жишээг дахин үзүүлнэ.</p>
-      <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Буруу дарахад од хасагдахгүй, хоёр удаа алдвал зөв хариу нь зөөлөн анивчиж тусална. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
+      <p>60 тоглоом, 300 даалгавар. 🌱 хамгийн хялбар, 🌿, 🌳, 🚀 руу аажмаар хүндэрнэ. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг тул хүүхэд уншихгүйгээр ойлгоно. 👀 товч жишээг дахин үзүүлнэ.</p>
+      <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй. Хоёр удаа алдвал зөв хариу нь зөөлөн анивчиж тусална. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
       <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
-      <p>50 даалгавар нь 4–5 насны сэтгэн бодох номын даалгаврын төрлүүдээр, 30 нь ой санамж, сүүдэр, адилтгал, дараалал, матрицын шинэ төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p></details></main></div>`;
+      <p>Даалгаврууд 4–5 насны сэтгэн бодох номуудын төрлүүдээр болон ой санамж, толин зураг, тоолол, судокугийн нэмэлт төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p>
+      ${st.logout ? '<p><button class="btn" id="lto">Гарах</button> Гарвал дахин PIN хэрэгтэй. Гарахгүй бол энэ төхөөрөмж дээр нэвтэрсэн хэвээр байна.</p>' : '<p>Уралдаанд оролцуулах бол эцэг эхийн хэсэгт хүүхдээ нэмээд, нэрээр нь нэвтрүүлнэ.</p>'}</details></main></div>`;
   bindMute();
+  const back = () => { const el = last && document.querySelectorAll('.lt-day')[last - 1]; if (el) el.scrollIntoView({ block: 'center' }); };
+  if (st.race) st.race(document.getElementById('ltr')).then(() => { back(); }); else back();
+  const o = document.getElementById('lto'); if (o) o.onclick = () => st.logout();
 }
 function finish(app, st, d) {
   const last = d.n === book.days.length;
-  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">${d.sticker}</div><h2>Баяр хүргэе!</h2><p>${last ? 'Чи маш сайн бодлоо!' : 'Чи шинэ од авлаа!'}</p><a class="lt-go" href="#/little" aria-label="Бүх тоглоом руу буцах">➜</a></main></div>`;
+  app.innerHTML = `<div class="lt"><div class="lt-top"><a class="lt-ic" href="#/little" aria-label="Гарах">✕</a><h1></h1>${soundBtn()}</div><main class="lt-fin"><div class="lt-stk">${d.sticker}</div><h2>Баяр хүргэе!</h2><p class="lt-got">⭐ ${starsOf(d.items, st)}</p><p>${last ? 'Чи маш сайн бодлоо!' : 'Чи од цуглууллаа!'}</p><a class="lt-go" href="#/little" aria-label="Бүх тоглоом руу буцах">➜</a></main></div>`;
   bindMute(); confetti(app.querySelector('.lt')); snd.win(); speak('Баяр хүргэе! Чи шинэ од авлаа.');
 }
 function confetti(el) {
@@ -150,7 +158,7 @@ function play(app, st, d, k) {
     bad(i) { snd.no(); if (had || over) return; p.w = (p.w || 0) + 1; if (i != null) { p.a = [...(p.a || []), i].slice(-20); p.at = [...(p.at || []), Date.now()].slice(-20); } st.set(it.id, { ...p }); },
     ok() {
       if (over) return; over = true; hush(); snd.good(); confetti(root); root.classList.add('won');
-      if (!had) { p.ok = Date.now(); p.e = 1; st.set(it.id, { ...p }); }
+      if (!had) { p.ok = Date.now(); p.e = Math.max(1, (pr.stars || 1) - (p.w || 0)); st.set(it.id, { ...p }); root.insertAdjacentHTML('beforeend', `<div class="lt-plus" role="status" aria-label="${p.e} од">${'⭐'.repeat(p.e)}</div>`); }
       const go = () => { if (my !== gen) return; if (k + 1 < d.items.length) play(app, st, d, k + 1); else { gen++; finish(app, st, d); } };
       root.insertAdjacentHTML('beforeend', '<button class="lt-next" aria-label="Дараагийнх">➜</button>'); root.querySelector('.lt-next').onclick = go; later(go, 2600);
     }
@@ -184,6 +192,7 @@ window.Little = {
     gen++; hush(); document.documentElement.classList.add('lt-on');
     if (!book) { app.innerHTML = '<p class="loading">Ачаалж байна…</p>'; book = await fetch('data/iq5.json').then(r => { if (!r.ok) throw new Error('Дасгал ачаалж чадсангүй'); return r.json(); }); }
     const d = book.days[+parts[0] - 1]; if (!d) return map(app, st);
+    last = d.n;
     const k = d.items.findIndex(it => !(st.get(it.id) || {}).ok); (k < 1 ? demo : play)(app, st, d, k < 0 ? 0 : k);
   }
 };
