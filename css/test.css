@@ -40,3 +40,6 @@ body.dt-on{padding-bottom:calc(248px + env(safe-area-inset-bottom))}
 @media(max-width:560px){.dt-two{grid-template-columns:1fr}.dt-res{flex-direction:column;text-align:center}.dt-q{padding:14px}}
 @media(min-width:900px) and (pointer:fine){.dt-pad button{min-height:44px}}
 @media print{.dt-pad{display:none}}
+.dt-rings{display:flex;gap:18px}.dt-one{display:grid;justify-items:center;gap:4px;text-align:center}.dt-one>small{font-weight:900}
+.dt-next{border:3px solid var(--sun)}
+.dt-a label{color:var(--sky)}.dt-a input{max-width:200px;font-size:26px;min-height:58px}
