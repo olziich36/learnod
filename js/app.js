@@ -333,6 +333,39 @@ async function refreshMe() {
 }
 window.addEventListener('hashchange', route);
 
+/* ---------------- Шинэ хувилбар ----------------
+   Хөтөч файлуудыг 10 минут санадаг. Сайт шинэчлэгдсэн бол санасан файлуудыг шинээр татаж, аль нэг нь өөрчлөгдсөн үед
+   хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
+const Fresh = {
+  at: 0, ready: false,
+  calm: () => /^(#\/?|#\/(little|chess)\/?|#\/parent(\/(kids|report|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
+  async check() {
+    if (this.ready) return this.apply();
+    if (document.hidden || Date.now() - this.at < 30000) return;
+    this.at = Date.now();
+    try {
+      const page = location.pathname, r = await fetch(page, { method: 'HEAD', cache: 'no-store' }), rel = r.ok && r.headers.get('last-modified');
+      if (!rel || rel === LS.get('mt_rel', '')) return;
+      await Data.init();
+      const own = [...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(e => e.src || e.href).filter(u => u.startsWith(location.origin + '/'));
+      const more = this.files(Data.builtin).map(f => new URL(f, location.origin + page).href);
+      const diff = await Promise.all([...new Set([location.origin + page, ...own, ...more])].map(async u => {
+        const old = await fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }).then(x => x.ok ? x.text() : null, () => null);
+        if (old == null) return false;
+        const now = await fetch(u, { cache: 'reload' }); if (!now.ok) throw new Error(u);
+        return await now.text() !== old;
+      }));
+      LS.set('mt_rel', rel);
+      if (LS.get('mt_rel', '') !== rel || !diff.includes(true)) return;
+      this.ready = true; await this.apply();
+    } catch (e) { /* интернэтгүй: дараа дахин шалгана */ }
+  },
+  files: cat => ['data/catalog.json', ...cat.flatMap(b => [b.file, ...(b.play ? [`js/${b.play}.js`, `css/${b.play}.css`] : [])]).filter(Boolean)]
+};
+window.addEventListener('hashchange', () => Fresh.check());
+document.addEventListener('visibilitychange', () => Fresh.check());
+
 /* ---------------- IQ тоглоом (5 нас): js/little.js ---------------- */
 // Дэвтэр оноосон хүүхэд нэвтэрсэн бол од нь түүнд очиж уралдаанд тооцогдоно. Нэвтрээгүй бол энэ төхөөрөмжид
 // хадгалагдаж, дараа нь нэвтрэхэд шилжинэ. Дэвтэр оноогоогүй хүүхдийн тоглосон нь хадгалагдахгүй.
@@ -382,6 +415,7 @@ async function viewLittle(parts) {
 }
 
 /* ---------------- Шатар: js/chess.js, css/chess.css. Анх нээхэд л ачаална ---------------- */
+const chessBtn = () => { const b = Data.meta('chess'); return b ? `<a class="chbtn" href="#/chess"><span class="chi" aria-hidden="true">♞</span><span class="cht"><b>Шатар</b><small>${fmtS(Prog.bookStars('chess'))} / ${b.maxStars} ⭐</small></span><span class="chgo">Тоглох ▶</span></a>` : ''; };
 const loadOnce = {};
 const need = (tag, attrs) => loadOnce[attrs.src || attrs.href] ||= new Promise((ok, no) => { const el = Object.assign(document.createElement(tag), attrs); el.onload = ok; el.onerror = () => { delete loadOnce[attrs.src || attrs.href]; el.remove(); no(new Error('Хэсгийг ачаалж чадсангүй')); }; document.head.append(el); });
 async function viewChess(parts) {
@@ -525,6 +559,7 @@ function viewHome() {
     ${streak ? `<p class="streak" style="margin:6px 0 0">🔥 ${streak} өдөр дараалан бодлоо!</p>` : ''}
   </div></div></header>
   <main class="wrap">
+    ${chessBtn()}
     ${rankCard(total)}
     ${contBtn(books)}
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
@@ -1062,6 +1097,6 @@ const Bank = {
 };
 window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD };
 
-route();
+route().then(() => Fresh.check());
 })();
 document.addEventListener('click', e => { if (e.target.closest('[data-reload]')) location.reload(); });
