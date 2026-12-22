@@ -235,7 +235,7 @@ function mend(b, i, stars, clean, whole) {
 }
 function giftToast(before) { const after = myTotal(), r = (Prog.kid.rewards || []).filter(x => before < x.stars && after >= x.stars); if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000); }
 // Тоглоомын хэсгүүдэд (little, chess, quest) өгөх нийтлэг функцүүд
-const rules = (id, whole) => ({ may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return fixGain(d, stars, whole) > 0 && !fixWait(d); }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
+const rules = (id, whole) => ({ limitNote: () => { const n = Data.settings.dayLimit ?? 100; return n ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return fixGain(d, stars, whole) > 0 && !fixWait(d); }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
 
 /* ---------------- Хүүхдийн явц ---------------- */
 const Prog = {
@@ -243,8 +243,8 @@ const Prog = {
   init(kid, token) { this.synced = false; for (const k in REDO) delete REDO[k]; this.kid = kid; this.token = token; this.data = LS.get('mt_p_' + kid.id, {}); this.q = LS.get('mt_q_' + kid.id, {}); },
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
-    const old = this.get(b, i); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
-    v.u = Date.now(); (this.data[b] || (this.data[b] = {}))[i] = v;
+    const old = this.get(b, i), fresh = began(v) && !began(old), wasFree = fresh && freeLeft() > 0; if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
+    v.u = Date.now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree);
     LS.set('mt_p_' + this.kid.id, this.data); this.q[b + '|' + i] = 1; LS.set('mt_q_' + this.kid.id, this.q);
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 600);
   },
@@ -344,7 +344,7 @@ const Admin = { get token() { return SS.get('mt_admin', null); }, set(t) { SS.se
 /* ---------------- Чиглүүлэгч ---------------- */
 async function route() {
   const h = location.hash.replace(/^#\/?/, '');
-  const parts = h.split('/').filter(Boolean); $('.rkup')?.remove();
+  const parts = h.split('/').filter(Boolean); $('.rkup')?.remove(); $('.rulepop')?.remove();
   try {
     await Data.init();
     if (!QUEST[parts[0]]) window.Quest?.stop();
@@ -599,6 +599,37 @@ function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
   return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? `<a class="findbtn cont" href="#/b/${esc(b.id)}/${pos[b.id]}">▶ Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}</a>` : '';
 }
+// Дүрэм. Тоо нь эцэг эхийн тохиргоог дагана.
+function rulesList() {
+  const max = Data.dayLimit(), n = Data.settings.dayLimit ?? 100;
+  return `<ol>
+    ${max ? `<li><b>Эхний ${FREE} бодлого хязгааргүй.</b> Түүнээс хойш өдөрт дээд тал нь ${n} шинэ бодлого бодно.</li>
+    <li><b>Өндөр одтой бодлогыг сонго.</b> Өдөрт ${n} бодлого л бодох тул ★★★-аас дээш бодлого илүү их од авчирна.</li>` : '<li><b>Өндөр одтой бодлогыг сонго.</b> ★★★-аас дээш бодлого илүү их од авчирна.</li>'}
+    <li><b>Яарахгүй, сайн бод.</b> Буруу дарах бүрд 1 од хасагдана. Сэжүүр авбал од 25%, бодолт харвал тал хувиар багасна.</li>
+    <li><b>Алдаагаа зас.</b> 10 минутын дараа алдаагүй дахин бодвол алдсан одныхоо талыг нэг удаа буцааж авна.${max ? ' Энэ нь өдрийн тоонд орохгүй.' : ''}</li>
+    ${max ? '<li><b>Шинэ өдөр шөнийн 12 цагт эхэлнэ.</b> Эхэлсэн бодлогоо хэзээ ч дуусгаж болно.</li>' : ''}</ol>`;
+}
+const rulesHtml = () => `<details class="rules" id="rules"><summary>📜 Дүрэм</summary>${rulesList()}</details>`;
+// Мэдэгдэл: хүүхэд бүрд нэг удаа, эцэг эх хязгаарыг өөрчилбөл дахин нэг удаа гарна.
+function rulesPop(then) {
+  const key = 'mt_rules_' + Prog.kid.id, v = 'v1:' + (Data.settings.dayLimit ?? 100);
+  if (LS.get(key, '') === v || $('.rkup')) return false;
+  $('.rulepop')?.remove();
+  const el = document.createElement('div'); el.className = 'rulepop';
+  el.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="rpt"><h2 id="rpt">🔔 Шинэ дүрэм</h2>${rulesList()}<button class="btn pri">Ойлголоо</button><small>Дараа нь нүүр хуудасны «📜 Дүрэм» хэсгээс дахин уншиж болно.</small></div>`;
+  document.body.append(el);
+  const b = $('button', el), close = () => { LS.set(key, v); el.remove(); if (then) then(); };
+  b.onclick = close; b.focus({ preventScroll: true }); el.onkeydown = e => { if (e.key === 'Escape') close(); else if (e.key === 'Tab') e.preventDefault(); };
+  return true;
+}
+// Шинэ бодлого эхлэх бүрд: чөлөөт бодлого дуусах, өдрийн тоо дуусахад ойртох үед мэдэгдэнэ.
+function limitNotice(wasFree) {
+  if (!Data.dayLimit() || littleOnly()) return;
+  const left = dayLeft(), n = Data.settings.dayLimit ?? 100;
+  const msg = wasFree && !freeLeft() ? `🔔 Эхний ${FREE} бодлогоо бодлоо! ${ubDay(now()) === FIRST_DAY ? 'Маргаашнаас' : 'Одооноос'} өдөрт ${n} шинэ бодлого. Өндөр одтойг нь сонгоорой!`
+    : freeLeft() ? '' : left === 10 ? '🔔 Өнөөдөр 10 шинэ бодлого үлдлээ. Өндөр одтойг нь сонгоорой!' : left === 0 ? '🔔 Өнөөдрийн шинэ бодлого дууслаа. Одоо алдаагаа засаж од нэмээрэй!' : '';
+  if (msg) setTimeout(() => toast(msg, 7000), 2500);
+}
 function dayCard() {
   const max = Data.dayLimit(); if (!max) return '';
   const free = freeLeft(), first = ubDay(now()) === FIRST_DAY;
@@ -624,6 +655,7 @@ function viewHome() {
     ${chessBtn()}
     ${rankCard(total)}
     ${dayCard()}
+    ${rulesHtml()}
     ${contBtn(books)}
     <a class="findbtn" href="#/fix">✏️ Алдаагаа засаж од нэмэх</a>
     <a class="findbtn" href="#/find">🔎 Бодлого сонгох: сэдэв, хүндрэлээр</a>
@@ -634,7 +666,7 @@ function viewHome() {
     ${groups.map(g => `${g.name ? `<h2 style="margin:22px 0 0">${esc(g.name)}</h2>` : ''}<div class="cards">${g.list.map(b => bookCard(b, books)).join('')}</div>`).join('') || '<p class="panel">Танд одоогоор дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p>'}
   </main>`;
   loadBoard($('#lb'), Session.get()?.token, kid.id);
-  if (Prog.synced) rankParty();
+  if (!rulesPop(() => Prog.synced && rankParty()) && Prog.synced) rankParty();
   $('#cpin').onclick = () => pinChange();
   $('#out').onclick = logout;
   Prog.setState(Prog.state);
