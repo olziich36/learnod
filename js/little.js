@@ -1,4 +1,4 @@
-/* 5 настай хүүхдийн зурагтай тоглоом: IQ ба тоо хоёр хэсэг, шатуудтай (data/iq5.json, өдөр бүрт w, lv).
+/* 5 настай хүүхдийн зурагтай тоглоом: IQ, тоо, сорил гурван хэсэг, шатуудтай (data/iq5.json, өдөр бүрт w, lv).
    Уншиж чадахгүй хүүхдэд зориулсан: тоглоом бүр хөдөлгөөнт жишээгээр эхэлнэ,
    нэг дэлгэцэд нэг даалгавар. Од нь бусад хүүхдийнхтэй адил: анх удаа зөв бол бүтэн, буруу дарах бүрд −1, доод тал нь 1.
    Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй.
@@ -87,6 +87,60 @@ const K = {
       else { lock = true; api.later(() => { x.classList.remove('up'); y.classList.remove('up'); lock = false; }, 950); }
     });
   },
+  // Хоосон нүднүүдийг доорх товчоор бөглөнө. seq: хялбараас нь эхлэх дараалал, өөр нүдийг дарж сонгож болно.
+  fill(el, pr, api) {
+    let cur = 0, miss = 0; const left = new Set(pr.seq);
+    el.innerHTML = `${pr.body}<div class="lt-keys" style="--c:${pr.keys.length > 8 ? 6 : pr.keys.length}">${pr.keys.map((t, i) => optBtn(t, i)).join('')}</div>`;
+    const H = [...el.querySelectorAll('.lt-h')], keys = [...el.querySelectorAll('.lt-opt')];
+    const pickH = h => { cur = h; miss = 0; keys.forEach(b => b.classList.remove('help')); H.forEach((x, i) => { x.classList.toggle('on', i === h); x.disabled = !left.has(i); }); };
+    H.forEach((x, i) => x.onclick = () => { snd.tap(); pickH(i); });
+    keys.forEach((b, i) => b.onclick = () => {
+      if (!left.has(cur)) return;
+      if (i !== pr.ans[cur]) { shake(b); api.bad(); if (++miss >= 2) keys[pr.ans[cur]].classList.add('help'); return; }
+      H[cur].innerHTML = pic(pr.keys[i]); H[cur].classList.add('in'); left.delete(cur);
+      if (left.size) { snd.tap(); pickH(pr.seq.find(h => left.has(h))); } else { pickH(-1); api.ok(); }
+    });
+    pickH(pr.seq[0]);
+  },
+  // Нийлбэр нь зорилтот тоо болтол картуудыг сонгоно. Сонгосон картыг дахин дарвал буцна.
+  sum(el, pr, api) {
+    let miss = 0, end = false; const on = new Set(), sum = () => [...on].reduce((s, i) => s + pr.cards[i], 0);
+    el.innerHTML = `<div class="lt-load"><span class="lt-e">${pr.e}</span><b>${pic('n:' + pr.target)}</b></div><div class="lt-tank" aria-hidden="true">${'<i></i>'.repeat(pr.target)}</div><div class="lt-keys big" style="--c:${pr.cards.length > 4 ? 3 : pr.cards.length}">${pr.cards.map((c, i) => optBtn('n:' + c, i)).join('')}</div>`;
+    const B = [...el.querySelectorAll('.lt-opt')];
+    const show = () => { const n = sum(); el.querySelectorAll('.lt-tank i').forEach((x, i) => x.classList.toggle('on', i < n)); B.forEach((b, i) => { b.classList.toggle('yes', on.has(i)); b.setAttribute('aria-pressed', on.has(i)); b.classList.toggle('help', miss >= 2 && !end && pr.sol.includes(i) && !on.has(i)); }); };
+    B.forEach((b, i) => b.onclick = () => {
+      if (end) return;
+      if (on.has(i)) { on.delete(i); snd.tap(); return show(); }
+      if (sum() + pr.cards[i] > pr.target) { api.bad(); if (++miss >= 2) on.clear(); show(); return shake(b); }
+      on.add(i); if (sum() === pr.target) { end = true; show(); return api.ok(); } snd.tap(); show();
+    });
+    show();
+  },
+  // Тооны шулуун дээр алхам алхмаар үсэрнэ: идэвхтэй тэмдэг (+2, −1)-ийн дагуу буух нүдийг дарна.
+  hop(el, pr, api) {
+    let k = 0, miss = 0; const c = pr.top > 6 ? 5 : pr.top;
+    el.innerHTML = `<div class="lt-steps">${pr.steps.map(s => `<b class="${s > 0 ? 'p' : 'm'}">${s > 0 ? '+' : '−'}${Math.abs(s)}</b>`).join('')}</div><div class="lt-pads" style="--c:${c}">${Array.from({ length: pr.top }, (_, i) => `<button class="lt-opt" data-i="${i + 1}"><span class="who" aria-hidden="true"></span>${pic('n:' + (i + 1))}</button>`).join('')}</div>`;
+    const S = [...el.querySelectorAll('.lt-steps b')], pad = n => el.querySelector(`.lt-opt[data-i="${n}"]`);
+    const put = n => { el.querySelectorAll('.who').forEach(w => w.textContent = ''); pad(n).firstElementChild.textContent = pr.who; S.forEach((b, i) => { b.classList.toggle('on', i === k); b.classList.toggle('done', i < k); }); };
+    el.querySelectorAll('.lt-opt').forEach(b => b.onclick = () => {
+      if (k >= pr.path.length) return;
+      if (+b.dataset.i !== pr.path[k]) { shake(b); api.bad(); if (++miss >= 2) pad(pr.path[k]).classList.add('help'); return; }
+      b.classList.remove('help'); miss = 0; k++; put(pr.path[k - 1]); if (k === pr.path.length) { b.classList.add('yes'); api.ok(); } else snd.tap();
+    });
+    put(pr.start);
+  },
+  // Тоон тор: эхний тооноос дүрмээр (+1, −1, +2…) хөрш нүд рүү алхана.
+  trail(el, pr, api) {
+    let k = 1, miss = 0;
+    el.innerHTML = `<div class="lt-steps"><span class="lt-e">${pr.who}</span><b class="on ${pr.step > 0 ? 'p' : 'm'}">${pr.step > 0 ? '+' : '−'}${Math.abs(pr.step)}</b><span class="lt-e">${pr.goal}</span></div><div class="lt-grid" style="--c:${pr.w}">${pr.cells.map((n, i) => `<button class="lt-opt" data-i="${i}">${pic('n:' + n)}<span class="who" aria-hidden="true">${i === pr.path[0] ? pr.who : i === pr.path[pr.path.length - 1] ? pr.goal : ''}</span></button>`).join('')}</div>`;
+    const B = [...el.querySelectorAll('.lt-opt')]; B[pr.path[0]].classList.add('yes');
+    B.forEach((b, i) => b.onclick = () => {
+      if (k >= pr.path.length || pr.path.slice(0, k).includes(i)) return;
+      if (i !== pr.path[k]) { shake(b); api.bad(); if (++miss >= 2) B[pr.path[k]].classList.add('help'); return; }
+      B[pr.path[k - 1]].querySelector('.who').textContent = ''; b.querySelector('.who').textContent = pr.who;
+      b.classList.remove('help'); b.classList.add('yes'); miss = 0; k++; if (k === pr.path.length) api.ok(); else snd.tap();
+    });
+  },
   maze(el, pr, api) {
     const w = pr.w, open = new Set(pr.open.map(p => p.join('-'))), can = (a, b) => open.has(Math.min(a, b) + '-' + Math.max(a, b));
     let b = '<rect x="0" y="0" width="100%" height="100%" rx="8" fill="#e9f8ec"/>', walls = `M0 0H${w * 20}V${w * 20}H0Z`;
@@ -119,10 +173,11 @@ const dayDone = (d, st) => d.items.every(it => (st.get(it.id) || {}).ok);
 const soundBtn = () => `<button class="lt-ic" id="ltm" aria-label="Дуу асаах, унтраах">${pref.mute ? '🔇' : '🔊'}</button>`;
 function bindMute() { const b = document.getElementById('ltm'); b.onclick = () => { pref.mute = !pref.mute; b.textContent = pref.mute ? '🔇' : '🔊'; if (pref.mute) hush(); else snd.tap(); }; }
 
-// Хоёр хэсэг, тус бүр шатуудтай. Шат: [тэмдэг, нэр, үндсэн өнгө, цайвар өнгө]
+// Гурван хэсэг, тус бүр шатуудтай. Шат: [тэмдэг, нэр, үндсэн өнгө, цайвар өнгө]
 const WORLDS = [
   { id: 'iq', icon: '🧠', title: 'IQ', levels: [['🌱', '1-р шат', '#22a565', '#d9f6e4'], ['🌿', '2-р шат', '#0e9fa8', '#d5f3f4'], ['🌳', '3-р шат', '#3b7cf0', '#dce8ff'], ['🚀', '4-р шат', '#8a55ea', '#eae0ff']] },
-  { id: 'num', icon: '🔢', title: 'Тоо', levels: [['1–5', '5 хүртэл', '#f07a1f', '#ffe8d3'], ['10', '10 хүртэл', '#e2417f', '#ffdfeb'], ['+−', 'Нэмэх, хасах', '#6d5df6', '#e4e1ff']] }
+  { id: 'num', icon: '🔢', title: 'Тоо', levels: [['1–5', '5 хүртэл', '#f07a1f', '#ffe8d3'], ['10', '10 хүртэл', '#e2417f', '#ffdfeb'], ['+−', 'Нэмэх, хасах', '#6d5df6', '#e4e1ff']] },
+  { id: 'pro', icon: '🏰', title: 'Сорил', levels: [['🥉', '1-р шат', '#d9731a', '#ffe6cf'], ['🥈', '2-р шат', '#3f6fb5', '#dde8f8'], ['🥇', '3-р шат', '#b27a00', '#fff0bf']] }
 ];
 const worldOf = d => WORLDS.find(w => w.id === (d.w || 'iq')), levelOf = d => worldOf(d).levels[(d.lv || 1) - 1];
 const tint = d => { const l = levelOf(d); return ` style="--lc:${l[2]};--ll:${l[3]}"`; };
@@ -130,7 +185,7 @@ const lw = { get() { try { return localStorage.getItem('mt_lw') || 'iq'; } catch
 const leo = () => window.Little.leo ? `<span class="lt-leo" aria-hidden="true">${window.Little.leo}</span>` : '';
 
 function map(app, st) {
-  const days = book.days, W = WORLDS.find(w => w.id === lw.get()) || WORLDS[0], mine = days.filter(d => worldOf(d) === W);
+  const days = book.days, has = WORLDS.filter(w => days.some(d => worldOf(d) === w)), W = has.find(w => w.id === lw.get()) || has[0], mine = days.filter(d => worldOf(d) === W);
   const cur = mine.find(d => !dayDone(d, st)), got = days.reduce((s, d) => s + starsOf(d.items, st), 0), doneIn = L => L.filter(d => dayDone(d, st)).length;
   const lastD = last && worldOf(days[last - 1]) === W ? days[last - 1] : null, openLv = (lastD || cur || mine[0]).lv || 1;
   const tile = d => { const ok = dayDone(d, st), n = d.items.filter(it => (st.get(it.id) || {}).ok).length; return `<a href="#/little/${d.n}" data-n="${d.n}" class="lt-day${ok ? ' ok' : ''}${d === cur ? ' cur' : ''}" aria-label="${esc(d.title)}, ${n}/${d.items.length}${ok ? ', дууссан' : ''}"><span>${d.sticker}</span>${ok ? '<em>⭐</em>' : ''}<small>${d.items.map((_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</small></a>`; };
@@ -138,11 +193,11 @@ function map(app, st) {
     <main class="lt-map">
     <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<p class="lt-hi">🏆🎉</p>'}</div></div>
     ${st.rank ? st.rank() : ''}
-    <div class="lt-tabs">${WORLDS.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small></button>`; }).join('')}</div>
+    <div class="lt-tabs">${has.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small>${w.id === 'pro' && !L.some(d => d.items.some(it => (st.get(it.id) || {}).ok)) ? '<em aria-hidden="true">✨</em>' : ''}</button>`; }).join('')}</div>
     ${W.levels.map(([icon, name, c, l], v) => { const L = mine.filter(d => (d.lv || 1) === v + 1), n = doneIn(L); return `<details class="lt-level" style="--lc:${c};--ll:${l}"${v + 1 === openLv ? ' open' : ''}><summary aria-label="${esc(name)}, ${n}/${L.length} дууссан"><span class="lt-badge${icon.length > 2 ? ' s' : ''}">${icon}</span><span class="lt-bar"><i style="width:${n / L.length * 100}%"></i></span><b>${n === L.length ? '🏅' : `${n}/${L.length}`}</b></summary><div class="lt-days">${L.map(tile).join('')}</div></details>`; }).join('')}
     ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
     <details class="lt-par"><summary>Ээж, аавд</summary>
-      <p>Хоёр хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 🚀 хүртэл дөрвөн шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
+      <p>Гурван хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 🚀 хүртэл дөрвөн шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. <b>🏰 Сорил</b> нь нэмэх, хасахыг логиктой хослуулсан хамгийн хүнд хэсэг: пирамид, нууц тоо, дэлгүүр, том судоку. Аль ч хэсгээс нь шууд эхэлж болно. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
       <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Бодсон даалгаврыг дахин тоглоход од нэмэгдэхгүй. Тоогоор бодоход нэг алдвал зураг нь гарч тусална, хоёр алдвал зөв хариу зөөлөн анивчина. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
       <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
       <p>Даалгаврууд 4–5 насны сэтгэн бодох номуудын төрлүүдээр болон ой санамж, толин зураг, судоку, тооны нэмэлт төрлөөр зохиогдсон. Энэ бол дасгал, IQ хэмждэг тест биш.</p>
@@ -221,6 +276,9 @@ function demo(app, st, d, k) {
       const box = el.querySelector('.lt-maze'), cell = c => { const r = box.getBoundingClientRect(); at(r.left + (c % pr.w + .5) * r.width / pr.w, r.top + (Math.floor(c / pr.w) + .6) * r.height / pr.w); };
       cell(0); pr.path.slice(1).forEach((c, i) => later(() => { cell(c); const s = c - pr.path[i]; box.onkeydown({ key: s === 1 ? 'ArrowRight' : s === -1 ? 'ArrowLeft' : s > 0 ? 'ArrowDown' : 'ArrowUp', preventDefault() {} }); }, 1200 + i * 550));
     } else if (pr.kind === 'pairs') pr.cards.map((c, i) => [c, i]).sort((a, b) => pr.cards.indexOf(a[0]) - pr.cards.indexOf(b[0]) || a[1] - b[1]).forEach(([, i], n) => tap(`.lt-card[data-i="${i}"]`, 700 + n * 1300));
+    else if (pr.kind === 'fill') pr.seq.forEach((h, i) => tap(`.lt-opt[data-i="${pr.ans[h]}"]`, 1300 + i * 1500));
+    else if (pr.kind === 'sum') pr.sol.forEach((c, i) => tap(`.lt-opt[data-i="${c}"]`, 1300 + i * 1500));
+    else if (pr.kind === 'hop' || pr.kind === 'trail') pr.path.slice(pr.kind === 'trail' ? 1 : 0).forEach((c, i) => tap(`.lt-opt[data-i="${c}"]`, 1300 + i * 1500));
     else if (pr.kind === 'order') pr.items.forEach((_, i) => tap(`.lt-opt[data-i="${i}"]`, 900 + i * 1500));
     else tap(`.lt-opt[data-i="${pr.answer}"]`, 1500);
   };
