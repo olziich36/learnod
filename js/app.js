@@ -871,7 +871,7 @@ async function logout() { Spent.save(); await Prog.flush(); API.logout(Session.g
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
-  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? homeBar('grn', `#/b/${esc(b.id)}/${pos[b.id]}`, '▶', `Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id] > 999 ? pos[b.id] + ' он' : `${pos[b.id]}-р ${esc(b.unit || 'өдөр')}`}`) : '';
+  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? homeBar('grn', `#/b/${esc(b.id)}/${pos[b.id]}`, '▶', `Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id] > 999 ? yearName(pos[b.id]) : `${pos[b.id]}-р ${esc(b.unit || 'өдөр')}`}`) : '';
 }
 // Дүрэм. Тоо нь эцэг эхийн тохиргоог дагана.
 function rulesList() {
@@ -1117,19 +1117,29 @@ async function viewFix() {
 let CUR = null;
 // Кенгуру, IMAS: бодлого бүрийн эх сурвалжаас («Кенгуру 2025 · №6 · 3 оноо») оноор нь ангилсан хувилбар. Бодлогын id хэвээр тул од, явц сэдвийнхтэй нэг.
 // Хаяг: #/b/<дэвтэр>/2025. Бүх бодлого нь он, дугаартай дэвтэрт л гарна (өөрийн нэмсэн бодлого оноор харагдахгүй, сэдэвтээ үлдэнэ).
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const yearName = y => y > 9999 ? `${Math.floor(y / 1000)} ${MONTHS[Math.floor(y / 10) % 100 - 1]} P${y % 10}` : `${y} он`; // 2024041 = 2024 April P1
 function yearsOf(book) {
-  const Y = new Map();
+  const Y = new Map(), seen = new Set();
   for (const d of book.days) for (const it of d.items) {
+    const c = it.pr && it.id && /^Checkpoint (20\d\d) (\w+) P(\d) Q(\d+)(?:\((\w)\))?/.exec(it.pr.src || ''); // Cambridge: шалгалт бүр тусдаа, асуулт бүрээс эхний дасгал нь
+    if (c) {
+      const y = (c[1] * 100 + MONTHS.indexOf(c[2]) + 1) * 10 + +c[3], q = `${y} ${c[4]}${c[5] || ''}`;
+      if (seen.has(q)) continue; seen.add(q);
+      if (!Y.has(y)) Y.set(y, { year: y, title: `${c[1]} ${c[2]} · Paper ${c[3]}`, paper: true, L: [] });
+      Y.get(y).L.push({ it, o: +c[4] * 100 + (c[5] ? c[5].charCodeAt(0) - 96 : 0) }); continue;
+    }
     const m = it.pr && it.id && /^(\S+ (20\d\d)(?:–20\d\d)?)(?: · (\d)-р шат)? · №(\d+)/.exec(it.pr.src || ''); if (!m) continue;
     if (!Y.has(m[2])) Y.set(m[2], { year: +m[2], title: m[1], L: [] });
     Y.get(m[2]).L.push({ it, o: (+m[3] || 0) * 1000 + +m[4] });
   }
   if (Y.size < 2) return null;
-  return { ...book, years: true, unit: 'он', lead: 'Олимпиадын бодлогууд оноор, жинхэнэ дугаарынхаа дарааллаар. Од, явц нь «Сэдвээр» хэсэгтэй нэг.',
-    days: [...Y.values()].sort((a, b) => b.year - a.year).map((y, i) => ({ n: i + 1, year: y.year, title: y.title, icon: '📅', color: book.color || '#1d4fc2', items: y.L.sort((a, b) => a.o - b.o).map(x => x.it) })) };
+  const paper = [...Y.values()][0].paper, late = y => paper ? Math.floor(y / 10) * 10 + 9 - y % 10 : y;
+  return { ...book, years: true, unit: paper ? 'шалгалт' : 'он', lead: paper ? 'Дасгалууд шалгалт бүрээр, асуултын дугаарын дарааллаар. Од, явц нь «Сэдвээр» хэсэгтэй нэг.' : 'Олимпиадын бодлогууд оноор, жинхэнэ дугаарынхаа дарааллаар. Од, явц нь «Сэдвээр» хэсэгтэй нэг.',
+    days: [...Y.values()].sort((a, b) => late(b.year) - late(a.year)).map((y, i) => ({ n: i + 1, year: y.year, title: y.title, icon: '📅', color: book.color || '#1d4fc2', items: y.L.sort((a, b) => a.o - b.o).map(x => x.it) })) };
 }
 const dayHref = i => `#/b/${CUR.id}/${CUR.book.years ? CUR.book.days[i - 1].year : i}`;
-const dayName = i => CUR.book.years ? `${CUR.book.days[i - 1].year} он` : `${i}-р ${CUR.unit}`;
+const dayName = i => CUR.book.years ? yearName(CUR.book.days[i - 1].year) : `${i}-р ${CUR.unit}`;
 async function viewBook(id, n, focus) {
   const byDay = !!n;
   const meta = Data.meta(id);
@@ -1262,12 +1272,12 @@ function renderDay() {
   if (d.theory && !exam) h += `<details class="theory"><summary>📖 Онол: дарж унш</summary><div class="tb">${d.theory}</div></details>`;
   if (d.story) h += `<div class="story">${LEO}<div class="bubble">${d.story}</div></div>`;
   if (d.idea) h += `<div class="idea">${BULB}<div><b>Гол санаа.</b> ${d.idea}</div></div>`;
-  if (exam) h += Exam.html(d); else d.items.forEach((it, k) => { if (it.sub && it.sub !== d.items[k - 1]?.sub) h += `<h3 class="subt">${esc(it.sub)}</h3>${it.note ? `<div class="subn">💡 ${it.note}</div>` : ''}`; h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
-  h += `<div class="win${dayDone(d, id) ? ' on' : ''}" id="win">${LEO}<div>Шилдэг! ${book.years ? dayName(n) + 'ы' : `${n}-р ${esc(unit)}ийн`} бүх бодлогыг бодлоо. ${n < N ? 'Дараа нь ' + esc(dayName(n + 1)) + (book.years ? ' руу!' : ' рүү!') : 'Чи бүх дэвтрийг дуусгалаа!'}</div></div>`;
+  if (exam) h += Exam.html(d); else d.items.forEach((it, k) => { if (!book.years && it.sub && it.sub !== d.items[k - 1]?.sub) h += `<h3 class="subt">${esc(it.sub)}</h3>${it.note ? `<div class="subn">💡 ${it.note}</div>` : ''}`; h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
+  h += `<div class="win${dayDone(d, id) ? ' on' : ''}" id="win">${LEO}<div>Шилдэг! ${book.years ? (d.year > 9999 ? dayName(n) + ' шалгалтын' : dayName(n) + 'ы') : `${n}-р ${esc(unit)}ийн`} бүх бодлогыг бодлоо. ${n < N ? 'Дараа нь ' + esc(dayName(n + 1)) + (book.years ? ' руу!' : ' рүү!') : 'Чи бүх дэвтрийг дуусгалаа!'}</div></div>`;
   h += `<div class="reward" id="rwd"></div>`;
   h += `<div class="navb"><button id="pv2" ${n < 2 ? 'disabled' : ''}>‹ ${n > 1 ? esc(dayName(n - 1)) : ''}</button><button id="nx2">${n < N ? esc(dayName(n + 1)) + ' ›' : 'Нүүр хуудас ›'}</button></div></article>`;
   $('#bookmain').innerHTML = h;
-  $('#dn').textContent = book.years ? `${d.year} он` : `${n}-р ${unit} · ${N}-аас`;
+  $('#dn').textContent = book.years ? yearName(d.year) : `${n}-р ${unit} · ${N}-аас`;
   $('#pv').disabled = n < 2; $('#nx').disabled = n >= N;
   $('#pv2').onclick = () => location.hash = dayHref(n - 1);
   $('#nx2').onclick = () => location.hash = n < N ? dayHref(n + 1) : '#/';
