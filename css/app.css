@@ -186,6 +186,13 @@ header .wrap{position:relative;z-index:1}
 .bcard .bh .bico{font-size:34px;line-height:1;width:54px;height:54px;border-radius:16px;background:rgba(255,255,255,.22);display:grid;place-items:center;flex:none}
 .bcard .mini{height:12px}
 .mini i{background:linear-gradient(90deg,#ffc94a,#ff9f43)}
+/* Тавиур: олон дэвтэртэй карт, дарахад бүтэн мөр эзэлж задарна (js/app.js, SHELVES) */
+.shelf{cursor:pointer}.shelf>.bh{border:0;width:100%;font:inherit;text-align:left;cursor:pointer}.shelf>.bh .sht{flex:1}.shelf>.bh .sht b{font-weight:900}.shelf>.bh .sht>span{display:block;line-height:1.35}
+.shelf .shv{font-style:normal;font-size:26px;line-height:1;transition:transform .15s}.shelf.open .shv{transform:rotate(180deg)}
+.shelf .shf{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.shelf .shn::after{content:" · Нээх ▾"}.shelf.open .shn::after{content:" · Хураах ▴"}
+.shelf.open{grid-column:1/-1;border-color:var(--sun)}.shelf.open:hover{transform:none}
+.shelf>.cards{margin:0;padding:16px;background:var(--skyl);cursor:default}.shelf>.cards[hidden]{display:none}
+@media(max-width:560px){.shelf>.cards{padding:10px;gap:10px}}
 .kidbtn{box-shadow:0 8px 24px rgba(23,32,61,.10);background:linear-gradient(160deg,#fff 60%,#eef2ff)}
 .kidbtn:nth-child(2n){background:linear-gradient(160deg,#fff 60%,#fff3e0)}
 .kidbtn:nth-child(3n){background:linear-gradient(160deg,#fff 60%,#e4f8f3)}
