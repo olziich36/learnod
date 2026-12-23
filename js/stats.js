@@ -61,7 +61,7 @@ const books = L => [...new Set(L.map(x => x.bm))].map(b => `${esc(b.icon || '�
 const cell = (v, c = '') => `<td class="n${c ? ' ' + c : ''}">${v}</td>`;
 const none = '<span class="hint">–</span>';
 // rows: [html]. Урт хүснэгтийн эхний TOP мөр харагдаж, үлдсэн нь товчоор нээгдэнэ.
-const table = (head, rows, foot = '') => `<div class="tw"><table class="stt sx"><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ''} scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr${i >= TOP ? ' class="more" hidden' : ''}>${r}</tr>`).join('')}</tbody>${foot ? `<tfoot><tr>${foot}</tr></tfoot>` : ''}</table></div>${rows.length > TOP ? `<button class="btn sm sxm">Бүгдийг харах (${rows.length})</button>` : ''}`;
+const table = (head, rows, foot = '') => `<div class="tw"><table class="stt sx"><thead><tr>${head.map((h, i) => `<th${i ? ' class="n"' : ''} scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr${i >= TOP ? ' class="more" hidden' : ''}>${r}</tr>`).join('')}</tbody>${foot ? `<tfoot><tr>${foot}</tr></tfoot>` : ''}</table></div>${rows.length > TOP ? `<button class="btn sm sxm">Бүгдийг харах (${rows.length})</button><p class="hint sxn">Эхний ${TOP}-ыг харуулав, нийт ${rows.length}.</p>` : ''}`;
 const th = t => `<th scope="row">${t}</th>`;
 const errCell = L => { const w = L.filter(x => isWrong(x.p)).length; return cell(L.length ? `<b>${pct(w, L.length)}%</b><small>${w} / ${L.length}</small>` : none, L.length >= 5 && w / L.length >= .4 ? 'bad' : ''); };
 
@@ -108,6 +108,8 @@ function stuckHtml(a, kids, one) {
     <section class="panel"><h2>🆘 «Гацлаа»: аль сэдэвт</h2>${byTopic}<p class="hint">Дараа нь бодсон: зааврыг нээснийхээ дараа тэр бодлогыг бодож дуусгасан. +0.1 ★: алдсаныхаа дараа зааврыг дуустал үзээд өөрөө зөв бодсон.</p></section>`;
 }
 
+const today = () => new Date(ubDay(now()) * 864e5).toISOString().slice(0, 10);
+
 window.Stats = {
   sel: { kid: '', per: 'all' },
   async view(m, kids) {
@@ -117,18 +119,20 @@ window.Stats = {
     try { all = await load(kids); } catch (e) { if (e.code === 'NOT_ADMIN') throw e; if (m.isConnected) m.innerHTML = `<p class="panel">${esc(errText(e))}</p>`; return; }
     if (location.hash !== hash || !m.isConnected) return;
     const opt = (L, v) => L.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
-    m.innerHTML = `<div class="filters"><select id="sxk" aria-label="Хүүхэд">${opt([['', 'Бүх хүүхэд'], ...kids.map(k => [k.id, k.name])], f.kid)}</select><select id="sxp" aria-label="Хугацаа">${opt(PERIODS, f.per)}</select></div><p class="hint">🔒 Зөвхөн админ харна.</p><div id="sxb"></div>`;
+    m.innerHTML = `<div class="filters"><select id="sxk" aria-label="Хүүхэд">${opt([['', 'Бүх хүүхэд'], ...kids.map(k => [k.id, k.name])], f.kid)}</select><select id="sxp" aria-label="Хугацаа">${opt(PERIODS, f.per)}</select><button class="btn pri" id="sxpdf">📄 PDF татах</button></div><p class="hint np">🔒 Зөвхөн админ харна. PDF: дээрээс хүүхдээ сонгоод «PDF татах» дарж, гарсан цонхон дээр «Save as PDF» сонгоно.</p><div id="sxb" class="sxr"></div>`;
     const draw = () => {
       f.kid = $('#sxk').value; f.per = $('#sxp').value;
       const K = f.kid ? kids.filter(k => k.id === f.kid) : kids, one = K.length === 1, A = all.filter(x => K.includes(x.kid));
       const a = analyze(A, K, f.per === 'all' ? -Infinity : ubDay(now()) - f.per + 1), w = a.T.filter(x => isWrong(x.p)).length;
       const tile = (v, t) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`;
-      $('#sxb').innerHTML = `<div class="tiles">${tile(fmtT(sum(a.S, x => x.st) + sum(K, k => a.extra.get(k))) + ' ★', 'цуглуулсан од')}${tile(a.T.length, 'эхэлсэн бодлого')}${tile(`${w} <small>(${pct(w, a.T.length)}%)</small>`, 'алдсан бодлого')}${tile(sum(a.G, x => x.at.length), `🆘 «Гацлаа» дарсан (${a.G.length} бодлого)`)}</div>
+      $('#sxb').innerHTML = `<div class="sxh"><h1>${one ? esc(K[0].name) : 'Бүх хүүхэд'}</h1><p>Статистик · ${PERIODS.find(x => x[0] === f.per)[1]} · ${today()}</p></div><div class="tiles">${tile(fmtT(sum(a.S, x => x.st) + sum(K, k => a.extra.get(k))) + ' ★', 'цуглуулсан од')}${tile(a.T.length, 'эхэлсэн бодлого')}${tile(`${w} <small>(${pct(w, a.T.length)}%)</small>`, 'алдсан бодлого')}${tile(sum(a.G, x => x.at.length), `🆘 «Гацлаа» дарсан (${a.G.length} бодлого)`)}</div>
         ${starsHtml(a, K, one)}${errorsHtml(a, K, one)}${stuckHtml(a, K, one)}
         <p class="hint">Нэг бодлогыг олон удаа алдсан ч нэг алдаагаар тооцно. Өдрийн шалгалт, ∞ Сорилын од оноонд орсон, алдаанд ороогүй. Ангигүй: шатар, анги заагаагүй дэвтэр.</p>`;
-      $('#sxb').querySelectorAll('.sxm').forEach(b => { b.onclick = () => { b.previousElementSibling.querySelectorAll('.more').forEach(r => { r.hidden = false; }); b.remove(); }; });
+      $('#sxb').querySelectorAll('.sxm').forEach(b => { b.onclick = () => { b.previousElementSibling.querySelectorAll('.more').forEach(r => { r.hidden = false; }); b.nextElementSibling.remove(); b.remove(); }; });
     };
     $('#sxk').onchange = $('#sxp').onchange = draw; draw();
+    // Хэвлэх цонхоор PDF болгоно (7 хоногийн тайлантай ижил). Файлын нэр нь хуудасны гарчгаас гарна.
+    $('#sxpdf').onclick = () => { const t = document.title; addEventListener('afterprint', () => { document.title = t; }, { once: true }); document.title = `${$('.sxh h1').textContent} - статистик ${today()}`; window.print(); };
   }
 };
 })();

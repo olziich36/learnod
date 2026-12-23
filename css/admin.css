@@ -21,3 +21,13 @@
 .sx tfoot th,.sx tfoot td{border-top:2px solid var(--skyl);border-bottom:0;font-weight:900}
 .sxm{margin-top:10px}.tile b small{font-size:15px;color:var(--mute)}
 @media(max-width:640px){.sx th:first-child{position:sticky;left:0;background:var(--card);max-width:150px;min-width:110px;overflow-wrap:anywhere}}
+.sxh,.sxn{display:none}
+@media print{
+ @page{size:A4;margin:10mm}
+ :root,:root[data-theme]{color-scheme:light!important}
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{background:#fff}.top,.tabs,.filters,.np,.sxm,#toast{display:none!important}.wrap{padding:0;max-width:none}
+ .sxr{zoom:.72}.sxh{display:block}.sxn{display:block}.sxh h1{font-size:30px;margin:0}.sxh p{margin:2px 0 0;color:var(--mute);font-weight:800}
+ .sxr .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.sxr .panel{box-shadow:none;padding:10px 14px;margin:12px 0}.sxr .panel h2{margin:0 0 6px;font-size:18px;break-after:avoid}
+ .sxr .panel{break-inside:avoid}.sxr .tw{overflow:visible}.sx{min-width:0}.sx tr{break-inside:avoid}.sx th[scope=row],.sx td{padding:4px 6px}
+}
