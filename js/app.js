@@ -427,7 +427,7 @@ function wrongList(pr, p) {
   return p.a.map((v, n) => {
     let t = '';
     if (typeof v === 'string' && v.includes(':')) { const [jx, i] = v.split(':').map(Number), pt = (pr.parts || [])[jx]; t = pt ? (pt.label ? pt.label + ' ' : '') + strip(pt.choices[i] || '') : ''; }
-    else t = strip(pr.choices ? pr.choices[v] || '' : '');
+    else t = Typed.on(pr) && p.ty ? p.ty[n] || '' : strip(pr.choices ? pr.choices[v] || '' : '');
     return t + (p.at && p.at[n] ? ' (' + fmtTime(p.at[n]) + ')' : '');
   });
 }
@@ -437,6 +437,7 @@ function cleanP(d) {
   for (const k in d || {}) {
     const v = d[k];
     if (['a', 'at', 'xv', 'th', 'gk', 'tq', 'tx', 'tp', 'tt', 'ta'].includes(k)) { if (Array.isArray(v)) o[k] = v.filter(x => typeof x === 'number' || (typeof x === 'string' && /^\d+:\d+$/.test(x))); }
+    else if (k === 'ty') { if (Array.isArray(v)) o.ty = v.filter(x => typeof x === 'string' && x.length < 15 && Typed.val(x) != null); }
     else if (k === 'pk') { if (v && typeof v === 'object') o.pk = Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number')); }
     else if (typeof v === 'number') o[k] = v;
   }
@@ -1303,6 +1304,22 @@ function fixHtml(p, stars) {
   if (!needFix(p)) return ''; const g = fixGain(p, stars), plus = g ? `+${fmtS(g)} ★` : '';
   const m = fixWait(p); return m ? `<p class="hint">✏️ ${m} минутын дараа ${g ? `алдаагүй дахин бодвол ${plus} авна` : 'дахин бодож алдаагаа засаж болно'}.</p>` : `<button class="solbtn fixbtn" data-a="redo">✏️ Дахин бодож алдаагаа засах ${plus ? `<span class="free">${plus}</span>` : ''}</button>`;
 }
+// Хариугаа бичих бодлого: "choice" бодлогод "inp": 1 гэвэл сонголтын оронд хариуг нь бичнэ. Зөв хариу нь choices[answer], тоо байх ёстой.
+const Typed = {
+  // "1 234,5", "3/4", "3:20", "45 км" → тоо. Тоо биш бол null
+  val(t) {
+    const m = String(t == null ? '' : t).trim().replace(/−/g, '-').replace(/(\d)[\s\u00a0]+(?=\d)/g, '$1').match(/^(-?\d+(?:[.,]\d+)?)(?:\s*([\/:])\s*(\d+))?\s*(?:[^\d\s][^\d]*)?$/);
+    if (!m) return null;
+    const a = +m[1].replace(',', '.'); if (!m[2]) return a;
+    return m[2] === ':' ? a * 60 + +m[3] : +m[3] ? a / +m[3] : null;
+  },
+  on(pr) { return !!pr.inp && pr.type === 'choice' && this.val(pr.choices[pr.answer]) != null; },
+  same(x, y) { return x != null && y != null && Math.abs(x - y) < 1e-9; },
+  html(pr, p, k) {
+    const right = pr.choices[pr.answer], tried = !p.ok && (p.ty || []).length ? `<p class="hint">Туршсан: ${p.ty.map(t => `<s>${esc(t)}</s>`).join(', ')}</p>` : '';
+    return `<form class="ansf" autocomplete="off"><label for="a${k}">Хариу</label><input type="text" id="a${k}" maxlength="14" inputmode="${/[\/:]/.test(right) ? 'text' : 'decimal'}" enterkeyhint="done" ${p.ok ? `value="${esc(right)}" disabled` : ''}>${p.ok ? '' : '<button class="btn pri">Шалгах</button>'}</form>${tried}`;
+  }
+};
 function prHtml(pr, k) {
   const { id, book, n } = CUR, d = book.days[n - 1], key = ikey(d, d.items[k], k), again = REDO[id + '|' + key], p = again || Prog.get(id, key) || {}, stars = pr.stars || 1;
   const st = statusOf(p), ok = !!p.ok;
@@ -1324,7 +1341,8 @@ function prHtml(pr, k) {
         return `<button class="opt${isBad ? ' bad' : ''}${good ? ' good' : ''}" data-p="${j}" data-i="${i}" ${done || isBad || ok ? 'disabled' : ''}>${esc(c)}</button>`;
       }).join('')}</div></div>`;
     });
-  } else {
+  } else if (Typed.on(pr)) h += Typed.html(pr, p, k);
+  else {
     h += `<div class="opts" role="group" aria-label="Хариултын сонголт">${pr.choices.map((c, i) => {
       const bad = !ok && (p.a || []).includes(i), good = ok && p.pick === i;
       return `<button class="opt${bad ? ' bad' : ''}${good ? ' good' : ''}" data-i="${i}" ${ok || bad ? 'disabled' : ''}>${esc(c)}</button>`;
@@ -1374,13 +1392,28 @@ function bindPr(k) {
       } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), jx + ':' + i]; p.at = [...(p.at || []), Date.now()]; if (REDO[rk]) mend(id, key, stars, false); }
       save(p); rerender(); return;
     }
+    choose(p, i);
+  });
+  function choose(p, i) {
     if (i === pr.answer) {
       if (REDO[rk]) return redone(!p.w);
       p.ok = Date.now(); p.pick = i; p.e = calcE(stars, p); Help.gift(p, stars);
       const before = myTotal();
       save(p); rerender(); afterSolve(p.e, before, pr, p.w);
     } else { p.w = (p.w || 0) + 1; p.a = [...(p.a || []), i]; p.at = [...(p.at || []), Date.now()]; if (REDO[rk]) mend(id, key, stars, false); save(p); rerender(); }
-  });
+  }
+  const form = $('.ansf', w);
+  if (form) form.onsubmit = e => {
+    e.preventDefault();
+    const right = pr.choices[pr.answer], p = cur(), el = $('input', form), v = Typed.val(right.includes(':') ? el.value.trim().replace(/[.,\s]+/, ':') : el.value), // цагийг 3.06 гэж бичсэн ч 3:06 гэж үзнэ
+      f = $('#f' + k); if (p.ok || stop()) return;
+    const say = t => { f.className = 'fb n'; f.textContent = t; el.focus(); };
+    if (v == null) return say(el.value.trim() ? 'Хариугаа тоогоор бичээрэй.' : 'Эхлээд хариугаа бичээрэй.');
+    if ((p.ty || []).some(t => Typed.same(Typed.val(right.includes(':') ? t.replace(/[.,\s]+/, ':') : t), v))) return say('Энэ хариуг аль хэдийн туршсан. Өөрөөр бодоод үзээрэй.');
+    const i = Typed.same(Typed.val(right), v) ? pr.answer : pr.choices.findIndex(c => Typed.same(Typed.val(c), v));
+    if (i !== pr.answer) p.ty = [...(p.ty || []), el.value.trim()];
+    choose(p, i);
+  };
   $$('[data-a]', w).forEach(b => b.onclick = () => {
     const a = b.dataset.a, p = cur();
     if (a === 'redo') { if (!fixWait(p)) REDO[rk] = {}; rerender(); return; }
@@ -1440,6 +1473,7 @@ function famProblem(x) {
   const key = '<p class="hint">✓ зөв хариу, ✗ хүүхдийн сонгосон буруу хариу</p>', sol = t => t ? `<details><summary>📘 Бодолт харах</summary><div class="sol">${t}</div></details>` : '';
   let h = `${Say.btn(pr.say)}<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}`;
   if (pr.type === 'multi') h += pr.parts.map((pt, j) => (pt.label ? `<p>${esc(pt.label)}</p>` : '') + opts(pt.choices, pt.answer, i => picked.includes(j + ':' + i))).join('') + key;
+  else if (Typed.on(pr)) h += `<p><b>Зөв хариу: ${esc(pr.choices[pr.answer])}</b></p>${(p.ty || []).length ? `<p>Хүүхдийн бичсэн буруу хариу: ${p.ty.map(esc).join(', ')}</p>` : ''}`;
   else if (pr.type === 'choice' || pr.choices && typeof pr.choices[0] === 'string' && pr.type !== 'little') h += opts(pr.choices, pr.answer, i => picked.includes(i)) + key;
   else if (pr.type === 'self') h += `${pr.ans ? `<p><b>Зөв хариу: ${pr.ans}</b></p>` : ''}<p class="hint">Дэвтэр дээрээ бодоод өөрөө шалгадаг бодлого тул хүүхдийн хариу хадгалагдаагүй.</p>`;
   else if (pr.fen) { const first = pr.tree ? Object.keys(pr.tree)[0] : pr.mv?.[0]; h += (pr.pre ? `<p class="hint">Өрсөлдөгч ${mvTxt(pr.pre)} нүүсний дараа бодно.</p>` : '') + miniBoard(pr) + sol([first ? `<p><b>Эхний зөв нүүдэл:</b> ${mvTxt(first)}</p>` : '', pr.why ? `<p>${pr.why}</p>` : '', ...(pr.tips || []).map(t => `<p>💡 ${t}</p>`)].join('')); return h; }
@@ -1718,7 +1752,7 @@ const Bank = {
   // Эцэг эхэд: бодлого, зөв хариу, сэжүүр, бодолт бүгд нээлттэй
   preview(x, g) {
     const pr = x.pr, opts = (L, a) => `<ul class="bopts">${L.map((c, i) => `<li class="${i === a ? 'good' : ''}">${i === a ? '✓ ' : ''}${esc(c)}</li>`).join('')}</ul>`;
-    const ans = pr.type === 'multi' ? pr.parts.map(p => (p.label ? `<p>${esc(p.label)}</p>` : '') + opts(p.choices, p.answer)).join('') : pr.type === 'self' ? (pr.ans ? `<p><b>Хариу: ${pr.ans}</b></p>` : '') : opts(pr.choices || [], pr.answer);
+    const ans = pr.type === 'multi' ? pr.parts.map(p => (p.label ? `<p>${esc(p.label)}</p>` : '') + opts(p.choices, p.answer)).join('') : pr.type === 'self' ? (pr.ans ? `<p><b>Хариу: ${pr.ans}</b></p>` : '') : Typed.on(pr) ? `<p><b>Хариу: ${esc(pr.choices[pr.answer])}</b> <span class="hint">(хүүхэд өөрөө бичнэ)</span></p>` : opts(pr.choices || [], pr.answer);
     return `${Say.btn(pr.say)}<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}${ans}${pr.hint ? `<p>💡 <b>Сэжүүр:</b> ${pr.hint}</p>` : ''}<p>📘 <b>Бодолт:</b> ${pr.sol || ''}</p>${x.ex ? `<p>🔎 <b>Төстэй жишээ:</b> ${x.ex.q}</p>${x.ex.pic ? `<div class="pic">${x.ex.pic}</div>` : ''}<p>${x.ex.sol || ''}</p>` : ''}${g ? `<div class="hintbox"><p>🆘 <b>«Гацлаа» заавар:</b> ${g.q}</p>${g.pic ? `<div class="pic">${g.pic}</div>` : ''}<ol>${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>${g.ans ? `<p>✔ Хариу: ${g.ans}</p>` : ''}</div>` : ''}`;
   },
   dayView(m, b, di, edit) {
