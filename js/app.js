@@ -977,6 +977,7 @@ async function loadBoard(el, token, meId) {
 // Тавиур: нэг ангийн төстэй дэвтрүүдийг нүүрэнд нэг карт болгож, дарахад дотор нь задална. Дэвтрийн id-аар ялгана.
 // Шинэ тавиур нэмэх бол энд нэг мөр нэмнэ. Хүүхдэд тухайн ангид ганц дэвтэр нь байвал тавиургүй, шууд харагдана.
 const SHELVES = [
+  { id: 'ebs', icon: '🏫', title: 'ЕБС-ийн хичээл', color: '#15803d', has: /^c_eb/ },
   { id: 'local', icon: '🏆', title: 'Дотоодын олимпиад', color: '#6a3fb5', has: /^(olymp|phys)\d/ },
   { id: 'intl', icon: '🌍', title: 'Олон улсын уралдаан', color: '#c2410c', has: /^c_(kg|im|ol)\d/ },
   { id: 'topic', icon: '🧩', title: 'Сэдэвчилсэн бодлого', color: '#0369a1', has: /^(wb4$|c_(bd|dr|td)\d)/ }
@@ -1026,7 +1027,7 @@ async function viewFind() {
   const open = kb.filter(b => !b.play && bookOpen(b, ids, x => Prog.bookStars(x)).open);
   await Promise.all(open.map(b => Data.book(b.id).catch(() => null)));
   const all = [];
-  open.forEach(bm => { const b = Data.books[bm.id]; if (!b) return; b.days.forEach((d, di) => d.items.forEach((it, k) => { if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)); all.push({ bm, d, di, k, it, p }); })); });
+  open.forEach(bm => { const b = Data.books[bm.id]; if (!b) return; b.days.forEach((d, di) => !examShut(bm.id, d) && d.items.forEach((it, k) => { if (!it.pr) return; const p = Prog.get(bm.id, ikey(d, it, k)); all.push({ bm, d, di, k, it, p }); })); });
   const f = LS.get('mt_find', { book: '', topic: '', stars: '', st: 'todo' });
   const topics = [...new Set(all.filter(x => !f.book || x.bm.id === f.book).map(x => x.d.title))];
   app.innerHTML = topBar(`<a class="pill" href="#/">Нүүр</a>`) + `<main class="wrap"><section class="panel"><h2>🔎 Бодлого сонгох</h2>
@@ -1173,15 +1174,75 @@ function drawMap() {
   const last = pts[N - 1]; b += `<g transform="translate(${last[0] - 14},${last[1] + 20})"><path d="M14 0 v22" stroke="#17203d" stroke-width="2"/><path d="M14 0 l14 5 l-14 5z" fill="#e2412f"/></g></svg>`;
   $('#map').innerHTML = b;
 }
+// ⏱ Сэдвийн шалгалт: d.exam минут. Эхлэхээс өмнө бодлого харагдахгүй, явцад сэжүүр, бодолт, зөв бурууг харуулахгүй.
+// Дууссаны дараа сэдэв энгийн хэлбэртээ орж, бодолт нээгдэнэ. Явц: "ex-<сэдвийн key>" мөр {ts эхэлсэн, tl минут, an хариунууд (-1 = бөглөөгүй), te дууссан, sc зөв тоо}.
+// Хуудсыг хаах, дахин ачаалах нь цагийг зогсоохгүй.
+const examShut = (bid, d) => !!d.exam && !Prog.get(bid, Exam.key(d))?.te; // дуусаагүй шалгалт: бодлогыг нь хаана ч харуулахгүй
+const Exam = {
+  tick: null,
+  key: d => 'ex-' + (d.key || d.n),
+  row: d => Prog.get(CUR.id, Exam.key(d)),
+  on: d => !CUR.book.years && examShut(CUR.id, d),
+  clock: ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
+  finish(d) {
+    const { id } = CUR, r = Exam.row(d); if (!r || r.te) return;
+    clearInterval(Exam.tick);
+    const end = Math.min(now(), r.ts + r.tl * 6e4), before = myTotal(); let sc = 0;
+    d.items.forEach((it, k) => {
+      if (!it.pr) return; const key = ikey(d, it, k), i = r.an[k] ?? -1, good = i === it.pr.answer; if (good) sc++;
+      if (began(Prog.get(id, key))) return;
+      Prog.set(id, key, good ? { f: r.ts, ok: end, pick: i, e: itemStars(it) } : { f: r.ts, w: 1, a: i < 0 ? [] : [i], at: [end] });
+    });
+    Prog.set(id, Exam.key(d), { ...r, te: end, sc });
+    renderDay(); window.scrollTo({ top: $('.bar').offsetTop || 0 }); giftToast(before);
+  },
+  banner(d) {
+    const r = Exam.row(d); if (!d.exam || !r?.te) return '';
+    const L = d.items.filter(it => it.pr).length, pc = Math.round(r.sc / L * 100);
+    return `<section class="exres"><b>⏱ Шалгалтын дүн: ${r.sc} / ${L} (${pc}%)</b><span>${Math.max(1, Math.round((r.te - r.ts) / 6e4))} минут зарцуулсан. ${pc === 100 ? 'Бүгд зөв, мундаг!' : 'Доор алдсан бодлогоо дахин бодоорой. «Гацлаа», бодолт одоо нээлттэй.'}</span></section>`;
+  },
+  html(d) {
+    const r = Exam.row(d), L = d.items.filter(it => it.pr);
+    if (!r) return `<section class="exin"><h3>⏱ ${d.exam} минутын шалгалт</h3><ul><li>${L.length} асуулт. Дэвтэр, харандаагаа бэлдээрэй.</li>${d.calc === 0 ? '<li>Тооны машин хэрэглэхгүй.</li>' : d.calc ? '<li>Тооны машин хэрэглэж болно.</li>' : ''}<li>Эхэлмэгц цаг явна, хуудсыг хаасан ч зогсохгүй.</li><li>Хариугаа дуустал сольж болно. Дууссаны дараа зөв, буруу, бодолт гарна.</li></ul>${dayLeft() < L.length ? '<p class="hint">📅 Өнөөдрийн үлдсэн шинэ бодлого энэ шалгалтад хүрэхгүй байна. Маргааш өгөөрэй.</p>' : '<button class="btn pri" id="exgo">Шалгалтыг эхлүүлэх ▶</button>'}</section>`;
+    return `<div class="exbar"><span role="timer" aria-label="Үлдсэн цаг">⏱ <b id="exclk"></b></span><span id="excnt"></span></div>` + d.items.map((it, k) => !it.pr ? '' : `<div class="pair one"><div class="pr" id="x${k}"><span class="tag">Асуулт ${k + 1}</span><span class="starv">${starsTxt(itemStars(it))}</span><p class="q">${it.pr.q}</p>${picHtml(it.pr) ? `<div class="pic">${picHtml(it.pr)}</div>` : ''}<div class="opts" role="group" aria-label="Хариултын сонголт">${it.pr.choices.map((c, i) => `<button class="opt${r.an[k] === i ? ' pick' : ''}" data-k="${k}" data-i="${i}" aria-pressed="${r.an[k] === i}">${esc(c)}</button>`).join('')}</div></div></div>`).join('')
+      + '<div class="exend" id="exend"><button class="btn pri" data-x="ask">Шалгалтаа дуусгах</button></div>';
+  },
+  bind(d) {
+    const { id, n } = CUR, key = Exam.key(d), go = $('#exgo');
+    clearInterval(Exam.tick);
+    if (go) go.onclick = () => { if (!Exam.row(d)) Prog.set(id, key, { ts: now(), tl: d.exam, an: d.items.map(() => -1) }); renderDay(); $('.exbar')?.scrollIntoView(); };
+    const r0 = Exam.row(d); if (!r0) return;
+    const total = d.items.filter(it => it.pr).length, left = () => r0.ts + r0.tl * 6e4 - now(), done = () => d.items.filter((it, k) => it.pr && Exam.row(d).an[k] >= 0).length;
+    const draw = () => {
+      const c = $('#exclk'); if (!c || !CUR || CUR.id !== id || CUR.n !== n) return clearInterval(Exam.tick);
+      if (left() <= 0) { toast('⏱ Цаг дууслаа. Хариултыг чинь шалгалаа.', 5000); return Exam.finish(d); }
+      c.textContent = Exam.clock(left()); c.closest('.exbar').classList.toggle('low', left() < 3 * 6e4);
+    };
+    const count = () => { $('#excnt').textContent = `${done()} / ${total} хариулсан`; };
+    $$('.opt[data-k]', $('#bookmain')).forEach(b => b.onclick = () => {
+      if (left() <= 0) return draw();
+      const r = Exam.row(d), an = [...r.an], k = +b.dataset.k, i = +b.dataset.i; an[k] = an[k] === i ? -1 : i; Prog.set(id, key, { ...r, an });
+      $$('.opt', $('#x' + k)).forEach((o, j) => { o.classList.toggle('pick', an[k] === j); o.setAttribute('aria-pressed', an[k] === j); }); count();
+    });
+    const end = $('#exend'), idle = end.innerHTML;
+    end.onclick = e => {
+      const a = e.target.closest('[data-x]')?.dataset.x, miss = total - done();
+      if (a === 'ask') end.innerHTML = `<div class="warn">${miss ? `${miss} асуулт хариулаагүй байна. ` : ''}Дуусгавал хариугаа солих боломжгүй. Дуусгах уу?<div class="btns"><button class="btn" data-x="no">Үргэлжлүүлэх</button><button class="btn pri" data-x="yes">Дуусгах</button></div></div>`;
+      else if (a === 'no') end.innerHTML = idle; else if (a === 'yes') Exam.finish(d);
+    };
+    count(); Exam.tick = setInterval(draw, 1000); draw();
+  }
+};
 function renderDay() {
-  const { book, id, n, unit } = CUR, d = book.days[n - 1], N = book.days.length;
+  const { book, id, n, unit } = CUR, d = book.days[n - 1], N = book.days.length, exam = Exam.on(d);
   const got = d.items.reduce((s, it, k) => s + earned(Prog.get(id, ikey(d, it, k))), 0);
   const max = d.items.reduce((s, it) => s + (it.pr ? itemStars(it) : 0), 0);
   let h = `<article class="day${d.color ? ' tday' : ''}" id="day"${d.color ? ` style="--tc:${esc(d.color)}"` : ''}><div class="dh"><div class="num">${d.icon ? esc(d.icon) : n}</div><h2>${esc(d.title)}</h2><span class="dstars" id="ds">${fmtT(got)} / ${max} ★</span></div><div class="meter"><i id="mt" style="width:${max ? got / max * 100 : 0}%"></i></div>`;
-  if (d.theory) h += `<details class="theory"><summary>📖 Онол: дарж унш</summary><div class="tb">${d.theory}</div></details>`;
+  h += Exam.banner(d);
+  if (d.theory && !exam) h += `<details class="theory"><summary>📖 Онол: дарж унш</summary><div class="tb">${d.theory}</div></details>`;
   if (d.story) h += `<div class="story">${LEO}<div class="bubble">${d.story}</div></div>`;
   if (d.idea) h += `<div class="idea">${BULB}<div><b>Гол санаа.</b> ${d.idea}</div></div>`;
-  d.items.forEach((it, k) => { h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
+  if (exam) h += Exam.html(d); else d.items.forEach((it, k) => { h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
   h += `<div class="win${dayDone(d, id) ? ' on' : ''}" id="win">${LEO}<div>Шилдэг! ${book.years ? dayName(n) + 'ы' : `${n}-р ${esc(unit)}ийн`} бүх бодлогыг бодлоо. ${n < N ? 'Дараа нь ' + esc(dayName(n + 1)) + (book.years ? ' руу!' : ' рүү!') : 'Чи бүх дэвтрийг дуусгалаа!'}</div></div>`;
   h += `<div class="reward" id="rwd"></div>`;
   h += `<div class="navb"><button id="pv2" ${n < 2 ? 'disabled' : ''}>‹ ${n > 1 ? esc(dayName(n - 1)) : ''}</button><button id="nx2">${n < N ? esc(dayName(n + 1)) + ' ›' : 'Нүүр хуудас ›'}</button></div></article>`;
@@ -1190,7 +1251,7 @@ function renderDay() {
   $('#pv').disabled = n < 2; $('#nx').disabled = n >= N;
   $('#pv2').onclick = () => location.hash = dayHref(n - 1);
   $('#nx2').onclick = () => location.hash = n < N ? dayHref(n + 1) : '#/';
-  d.items.forEach((it, k) => it.pr && bindPr(k));
+  if (exam) Exam.bind(d); else d.items.forEach((it, k) => it.pr && bindPr(k));
   const th = $('#bookmain details.theory');
   if (th) th.addEventListener('toggle', () => { if (!th.open) return; const key = d.n + '-th', p = { ...(Prog.get(id, key) || {}) }; p.th = [...(p.th || []), Date.now()].slice(-20); Prog.set(id, key, p); });
   $$('.exsol', $('#bookmain')).forEach(el => el.addEventListener('toggle', () => {
