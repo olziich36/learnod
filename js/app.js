@@ -1405,11 +1405,12 @@ function bindPr(k) {
   const form = $('.ansf', w);
   if (form) form.onsubmit = e => {
     e.preventDefault();
-    const p = cur(), el = $('input', form), v = Typed.val(el.value), f = $('#f' + k); if (p.ok || stop()) return;
+    const right = pr.choices[pr.answer], p = cur(), el = $('input', form), v = Typed.val(right.includes(':') ? el.value.trim().replace(/[.,\s]+/, ':') : el.value), // цагийг 3.06 гэж бичсэн ч 3:06 гэж үзнэ
+      f = $('#f' + k); if (p.ok || stop()) return;
     const say = t => { f.className = 'fb n'; f.textContent = t; el.focus(); };
     if (v == null) return say(el.value.trim() ? 'Хариугаа тоогоор бичээрэй.' : 'Эхлээд хариугаа бичээрэй.');
-    if ((p.ty || []).some(t => Typed.same(Typed.val(t), v))) return say('Энэ хариуг аль хэдийн туршсан. Өөрөөр бодоод үзээрэй.');
-    const i = Typed.same(Typed.val(pr.choices[pr.answer]), v) ? pr.answer : pr.choices.findIndex(c => Typed.same(Typed.val(c), v));
+    if ((p.ty || []).some(t => Typed.same(Typed.val(right.includes(':') ? t.replace(/[.,\s]+/, ':') : t), v))) return say('Энэ хариуг аль хэдийн туршсан. Өөрөөр бодоод үзээрэй.');
+    const i = Typed.same(Typed.val(right), v) ? pr.answer : pr.choices.findIndex(c => Typed.same(Typed.val(c), v));
     if (i !== pr.answer) p.ty = [...(p.ty || []), el.value.trim()];
     choose(p, i);
   };
