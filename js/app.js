@@ -921,6 +921,8 @@ function viewHome() {
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
   const nextR = rewards.find(r => total < r.stars);
   const groups = []; books.forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
+  // Анги дарааллаараа: оньсого, шатар эхэнд, 3–4, 5–6, 7–8, дараа нь ангигүй бүлэг (IQ)
+  const rankG = g => +(/(\d+)[^(]*анги\)/.exec(g.name) || [])[1] || (g.list[0].order < 1 ? 0 : 99); groups.sort((a, b) => rankG(a) - rankG(b));
   app.innerHTML = topBar(`<span class="sync" id="sync"></span>${kid.role === 'admin' ? '<a class="pill" href="#/parent">⚙️ Админ</a>' : ''}<button class="pill" id="cpin" title="Нууц үг солих" aria-label="Нууц үг солих">🔑 Нууц үг</button><button class="pill" id="out">Гарах</button>`) +
   `<header><div class="wrap khero"><div class="hero-leo" style="width:120px">${LEO}</div><div>
     <h1>Сайн уу, ${esc(kid.name)}!</h1>
@@ -945,8 +947,9 @@ function viewHome() {
     ${rewards.length ? `<section class="panel"><h2>🎁 Шагнал</h2>${rewards.map(r => `<div class="rw${total >= r.stars ? ' got' : ''}"><span>${total >= r.stars ? '✅' : '🎁'}</span><span class="t">${esc(r.text)}</span><span class="s">${r.stars} ★</span></div>`).join('')}
       ${nextR ? `<p class="hint" style="margin:10px 0 4px">«${esc(nextR.text)}» хүртэл ${fmtT(nextR.stars - whole(total))} од</p><div class="mini"><i style="width:${Math.min(100, total / nextR.stars * 100)}%"></i></div>` : '<p class="hint">Бүх шагналаа авах эрхтэй боллоо! Ээж аавдаа хэлээрэй.</p>'}
     </section>` : ''}
-    ${groups.map(g => `${g.name ? `<h2 style="margin:22px 0 0">${esc(g.name)}</h2>` : ''}<div class="cards">${g.list.map(b => bookCard(b, books)).join('')}</div>`).join('') || '<p class="panel">Танд одоогоор дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p>'}
+    ${groups.map(g => `${g.name ? `<h2 style="margin:22px 0 0">${esc(g.name)}</h2>` : ''}<div class="cards">${shelved(g.list).map(x => x.shelf ? shelfCard(x, g.name, books) : bookCard(x, books)).join('')}</div>`).join('') || '<p class="panel">Танд одоогоор дэвтэр оноогоогүй байна. Ээж аавдаа хэлээрэй.</p>'}
   </main>`;
+  bindShelves();
   loadBoard($('#lb'), Session.get()?.token, kid.id); familyBtn($('#fam')); heroFix($('#hfix')).catch(() => {});
   if (!rulesPop(() => Prog.synced && rankParty()) && Prog.synced) rankParty();
   $('#cpin').onclick = () => pinChange();
@@ -970,6 +973,39 @@ async function loadBoard(el, token, meId) {
       ${others ? `<p class="hint lbo">${others}</p>` : ''}
       ${wk && wk.week >= 1 ? `<p class="hint lbo">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${whole(+wk.week)} ★)</p>` : ''}`;
   } catch (e) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Интернэт холбогдохоор харагдана.</p>'; }
+}
+// Тавиур: нэг ангийн төстэй дэвтрүүдийг нүүрэнд нэг карт болгож, дарахад дотор нь задална. Дэвтрийн id-аар ялгана.
+// Шинэ тавиур нэмэх бол энд нэг мөр нэмнэ. Хүүхдэд тухайн ангид ганц дэвтэр нь байвал тавиургүй, шууд харагдана.
+const SHELVES = [
+  { id: 'local', icon: '🏆', title: 'Дотоодын олимпиад', color: '#6a3fb5', has: /^(olymp|phys)\d/ },
+  { id: 'intl', icon: '🌍', title: 'Олон улсын уралдаан', color: '#c2410c', has: /^c_(kg|im|ol)\d/ },
+  { id: 'topic', icon: '🧩', title: 'Сэдэвчилсэн бодлого', color: '#0369a1', has: /^(wb4$|c_(bd|dr|td)\d)/ }
+];
+const shelfKey = () => 'mt_shelf_' + Prog.kid.id; // задалсан тавиурууд, энэ төхөөрөмж дээр
+const shortTitle = b => b.title.replace(/\s+\d+(\s*[–-]\s*\d+)?-р анги$/, '');
+function shelved(list) {
+  const own = list.filter(b => !SHELVES.some(s => s.has.test(b.id))); // тавиургүй дэвтэр эхэндээ, шууд харагдана
+  return [...own, ...SHELVES.map(shelf => ({ shelf, list: list.filter(b => shelf.has.test(b.id)) })).filter(x => x.list.length).map(x => x.list.length < 2 ? x.list[0] : x)];
+}
+function shelfCard({ shelf: s, list }, group, books) {
+  const key = s.id + '|' + group, open = LS.get(shelfKey(), []).includes(key), sum = f => list.reduce((n, b) => n + f(b), 0);
+  const st = sum(b => Prog.bookStars(b.id)), max = sum(b => b.maxStars), ids = books.map(b => b.id);
+  // Хамгийн сүүлд бодсон дэвтэр рүү тавиурыг задлалгүй шууд орно
+  const used = b => Object.values(Prog.data[b.id] || {}).reduce((m, p) => began(p) ? Math.max(m, p.u || 0, startOf(p) || 0) : m, 0);
+  const last = list.filter(b => used(b) && bookOpen(b, ids, x => Prog.bookStars(x)).open).sort((a, b) => used(b) - used(a))[0];
+  return `<section class="bcard shelf${open ? ' open' : ''}" data-shelf="${esc(key)}"><button class="bh" style="--c:${s.color}" aria-expanded="${open}"><span class="bico" aria-hidden="true">${s.icon}</span><span class="sht"><b>${s.title}</b><span>${list.map(b => esc(shortTitle(b))).join(' · ')}</span></span><i class="shv" aria-hidden="true">▾</i></button><div class="bb">
+    <div class="row"><span>${STAR.replace('<svg', '<svg style="width:18px;display:inline;vertical-align:-3px"')} ${fmtT(st)} / ${max}</span><span>${sum(b => Prog.bookSolved(b.id))} / ${sum(b => b.count)} бодлого</span></div>
+    <div class="mini"><i style="width:${max ? st / max * 100 : 0}%"></i></div>
+    <div class="shf"><span class="btn sm shn">${list.length} дэвтэр</span>${last ? `<a class="btn pri sm" href="#/b/${esc(last.id)}">Үргэлжлүүлэх: ${esc(shortTitle(last))} ›</a>` : ''}</div>
+  </div><div class="cards"${open ? '' : ' hidden'}>${list.map(b => bookCard(b, books)).join('')}</div></section>`;
+}
+function bindShelves() {
+  $$('.shelf').forEach(el => { el.onclick = e => {
+    if (e.target.closest('a') || $('.cards', el).contains(e.target)) return;
+    const open = el.classList.toggle('open'), key = el.dataset.shelf;
+    $('.bh', el).setAttribute('aria-expanded', open); $('.cards', el).hidden = !open;
+    LS.set(shelfKey(), [...LS.get(shelfKey(), []).filter(k => k !== key), ...(open ? [key] : [])]);
+  }; });
 }
 function bookCard(b, books) {
   const st = Prog.bookStars(b.id), solved = Prog.bookSolved(b.id);
