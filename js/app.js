@@ -1119,14 +1119,14 @@ let CUR = null;
 // Кенгуру, IMAS: бодлого бүрийн эх сурвалжаас («Кенгуру 2025 · №6 · 3 оноо») оноор нь ангилсан хувилбар. Бодлогын id хэвээр тул од, явц сэдвийнхтэй нэг.
 // Хаяг: #/b/<дэвтэр>/2025. Бүх бодлого нь он, дугаартай дэвтэрт л гарна (өөрийн нэмсэн бодлого оноор харагдахгүй, сэдэвтээ үлдэнэ).
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const yearName = y => y > 9999 ? `${Math.floor(y / 1000)} ${MONTHS[Math.floor(y / 10) % 100 - 1]} P${y % 10}` : `${y} он`; // 2024041 = 2024 April P1
+const yearName = y => y > 9999 ? `${Math.floor(y / 1000)} ${MONTHS[Math.floor(y / 10) % 100 - 1] || 'Specimen'} P${y % 10}` : `${y} он`; // 2024041 = 2024 April P1, 2025001 = 2025 Specimen P1
 function yearsOf(book) {
   const Y = new Map(), seen = new Set();
   for (const d of book.days) for (const it of d.items) {
-    const c = it.pr && it.id && /^Checkpoint (20\d\d) (\w+) P(\d) Q(\d+)(?:\((\w)\))?/.exec(it.pr.src || ''); // Cambridge: шалгалт бүр тусдаа, асуулт бүрээс эхний дасгал нь
+    const c = it.pr && it.id && /^(?:Checkpoint|IGCSE) (20\d\d) (\w+) P(\d)\d? Q(\d+)(?:\((\w)\))?/.exec(it.pr.src || ''); // Cambridge: шалгалт бүр тусдаа, Checkpoint-д асуулт бүрээс эхний дасгал нь. IGCSE P21 = Paper 2
     if (c) {
       const y = (c[1] * 100 + MONTHS.indexOf(c[2]) + 1) * 10 + +c[3], q = `${y} ${c[4]}${c[5] || ''}`;
-      if (seen.has(q)) continue; seen.add(q);
+      if (seen.has(q) && c[0][0] === 'C') continue; seen.add(q);
       if (!Y.has(y)) Y.set(y, { year: y, title: `${c[1]} ${c[2]} · Paper ${c[3]}`, paper: true, L: [] });
       Y.get(y).L.push({ it, o: +c[4] * 100 + (c[5] ? c[5].charCodeAt(0) - 96 : 0) }); continue;
     }
