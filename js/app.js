@@ -814,7 +814,7 @@ async function logout() { Spent.save(); await Prog.flush(); API.logout(Session.g
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
   const pos = LS.get('mt_pos_' + Prog.kid.id, {}), b = books.find(x => x.id === pos._last);
-  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? homeBar('grn', `#/b/${esc(b.id)}/${pos[b.id]}`, '▶', `Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id]}-р ${esc(b.unit || 'өдөр')}`) : '';
+  return b && pos[b.id] && bookOpen(b, books.map(x => x.id), x => Prog.bookStars(x)).open ? homeBar('grn', `#/b/${esc(b.id)}/${pos[b.id]}`, '▶', `Үргэлжлүүлэх: ${esc(b.title)}, ${pos[b.id] > 999 ? pos[b.id] + ' он' : `${pos[b.id]}-р ${esc(b.unit || 'өдөр')}`}`) : '';
 }
 // Дүрэм. Тоо нь эцэг эхийн тохиргоог дагана.
 function rulesList() {
@@ -1000,6 +1000,21 @@ async function viewFix() {
 
 /* ---------------- Дэвтэр ---------------- */
 let CUR = null;
+// Кенгуру, IMAS: бодлого бүрийн эх сурвалжаас («Кенгуру 2025 · №6 · 3 оноо») оноор нь ангилсан хувилбар. Бодлогын id хэвээр тул од, явц сэдвийнхтэй нэг.
+// Хаяг: #/b/<дэвтэр>/2025. Бүх бодлого нь он, дугаартай дэвтэрт л гарна (өөрийн нэмсэн бодлого оноор харагдахгүй, сэдэвтээ үлдэнэ).
+function yearsOf(book) {
+  const Y = new Map();
+  for (const d of book.days) for (const it of d.items) {
+    const m = it.pr && it.id && /^(\S+ (20\d\d)(?:–20\d\d)?)(?: · (\d)-р шат)? · №(\d+)/.exec(it.pr.src || ''); if (!m) continue;
+    if (!Y.has(m[2])) Y.set(m[2], { year: +m[2], title: m[1], L: [] });
+    Y.get(m[2]).L.push({ it, o: (+m[3] || 0) * 1000 + +m[4] });
+  }
+  if (Y.size < 2) return null;
+  return { ...book, years: true, unit: 'он', lead: 'Олимпиадын бодлогууд оноор, жинхэнэ дугаарынхаа дарааллаар. Од, явц нь «Сэдвээр» хэсэгтэй нэг.',
+    days: [...Y.values()].sort((a, b) => b.year - a.year).map((y, i) => ({ n: i + 1, year: y.year, title: y.title, icon: '📅', color: book.color || '#1d4fc2', items: y.L.sort((a, b) => a.o - b.o).map(x => x.it) })) };
+}
+const dayHref = i => `#/b/${CUR.id}/${CUR.book.years ? CUR.book.days[i - 1].year : i}`;
+const dayName = i => CUR.book.years ? `${CUR.book.days[i - 1].year} он` : `${i}-р ${CUR.unit}`;
 async function viewBook(id, n, focus) {
   const byDay = !!n;
   const meta = Data.meta(id);
@@ -1008,31 +1023,33 @@ async function viewBook(id, n, focus) {
   const o = bookOpen(meta, kidBooks().map(b => b.id), x => Prog.bookStars(x));
   if (!o.open) { toast('Энэ дэвтэр хараахан нээгдээгүй байна.'); location.hash = '#/'; return; }
   app.innerHTML = topBar() + '<p class="loading">Ачаалж байна…</p>';
-  const [book] = await Promise.all([Data.book(id), Help.load(id)]);
+  const [full] = await Promise.all([Data.book(id), Help.load(id)]);
   const pos = LS.get('mt_pos_' + Prog.kid.id, {});
-  const N = book.days.length;
   if (!n) n = pos[id] || 1;
+  const byYear = yearsOf(full), book = n > 999 && byYear || full, N = book.days.length;
+  if (book.years) n = book.days.findIndex(d => d.year === n) + 1;
   n = Math.min(N, Math.max(1, n));
-  pos[id] = n; pos._last = id; LS.set('mt_pos_' + Prog.kid.id, pos);
+  pos[id] = book.years ? book.days[n - 1].year : n; pos[id + (book.years ? ':y' : ':t')] = pos[id]; pos._last = id; LS.set('mt_pos_' + Prog.kid.id, pos);
   document.documentElement.style.setProperty('--band', book.color || '#1d4fc2');
   const unit = book.unit || 'өдөр';
-  const sameBook = CUR && CUR.id === id && $('#bookmain');
+  const sameBook = CUR && CUR.id === id && CUR.book.years === book.years && $('#bookmain');
+  const swap = CUR && CUR.id === id && CUR.book.years !== book.years && focus == null; // Сэдвээр ↔ Оноор: жагсаалт нь харагдахаар дээр нь гарна
   CUR = { id, book, n, unit };
   if (!sameBook) {
     app.innerHTML = topBar(`<span class="sync" id="sync"></span><button class="pill" id="snd" title="Англи магтаалын дуу"></button><a class="pill" href="#/">Нүүр</a>`) + `<header><div class="wrap hero"><div>
       <h1>${esc(book.title)}</h1><p class="lead">${book.lead || ''}</p>
       <div class="score"><div>${STAR}<b id="st">0</b><span>/ <span id="stmax"></span> од</span></div><div>${CHECK}<b id="dd">0</b><span>/ ${N} ${esc(unit)} дууссан</span></div></div>
-    </div><div class="map" id="map"></div></div></header>
+    </div><div>${byYear ? `<nav class="bmode" aria-label="Ангилах"><a href="#/b/${esc(id)}/${pos[id + ':t'] || 1}"${book.years ? '' : ' aria-current="true"'}>📚 Сэдвээр</a><a href="#/b/${esc(id)}/${pos[id + ':y'] || byYear.days[0].year}"${book.years ? ' aria-current="true"' : ''}>📅 Оноор</a></nav>` : ''}<div class="map" id="map"></div></div></div></header>
     <div class="bar"><div class="wrap"><button id="pv" aria-label="Өмнөх">‹ Өмнөх</button><div class="dn" id="dn"></div><button id="nx" aria-label="Дараах">Дараах ›</button></div></div>
     <main class="wrap" id="bookmain"></main>${book.footer ? `<footer><div class="wrap">${book.footer}</div></footer>` : ''}<div class="plus" id="plus"></div>`;
     const sb = $('#snd'), sd = () => { const m = window.Praise.mute; sb.textContent = m ? '🔇' : '🔊'; sb.setAttribute('aria-label', m ? 'Дууг асаах' : 'Дууг хаах'); }; sd(); sb.onclick = () => { window.Praise.mute = !window.Praise.mute; sd(); };
-    $('#pv').onclick = () => { if (CUR.n > 1) location.hash = `#/b/${id}/${CUR.n - 1}`; };
-    $('#nx').onclick = () => { if (CUR.n < N) location.hash = `#/b/${id}/${CUR.n + 1}`; };
+    $('#pv').onclick = () => { if (CUR.n > 1) location.hash = dayHref(CUR.n - 1); };
+    $('#nx').onclick = () => { if (CUR.n < N) location.hash = dayHref(CUR.n + 1); };
   }
   renderDay();
   const fe = focus != null && $('#w' + focus);
   if (fe) { fe.scrollIntoView({ block: 'center' }); fe.querySelector('.pr')?.classList.add('flash'); }
-  else window.scrollTo({ top: sameBook || byDay ? ($('.bar').offsetTop || 0) : 0 });
+  else window.scrollTo({ top: !swap && (sameBook || byDay) ? ($('.bar').offsetTop || 0) : 0 });
 }
 const itemStars = (it) => it.pr.stars || 1;
 const ikey = (d, it, k) => (it && it.id) || (d.n + '-' + k);
@@ -1049,7 +1066,7 @@ function updateBookScore() {
 function drawTopics() {
   const { book, id, n } = CUR;
   $('#map').className = 'tgrid';
-  $('#map').innerHTML = book.days.map((d, i) => { const L = d.items.filter(x => x.pr), ok = d.items.filter((x, k) => x.pr && (Prog.get(id, ikey(d, x, k)) || {}).ok).length; return `<a class="tcell${n === i + 1 ? ' on' : ''}" href="#/b/${esc(id)}/${i + 1}" style="--tc:${esc(d.color)}"><span class="ti">${esc(d.icon || '')}</span><b>${esc(d.title)}</b><small>${ok === L.length ? '✅ ' : ''}${ok} / ${L.length}</small></a>`; }).join('');
+  $('#map').innerHTML = book.days.map((d, i) => { const L = d.items.filter(x => x.pr), ok = d.items.filter((x, k) => x.pr && (Prog.get(id, ikey(d, x, k)) || {}).ok).length; return `<a class="tcell${n === i + 1 ? ' on' : ''}" href="${esc(dayHref(i + 1))}" style="--tc:${esc(d.color)}"><span class="ti">${esc(d.icon || '')}</span><b>${esc(d.title)}</b><small>${ok === L.length ? '✅ ' : ''}${ok} / ${L.length}</small></a>`; }).join('');
 }
 function drawMap() {
   if (CUR.book.days.length && CUR.book.days.every(d => d.color)) return drawTopics();
@@ -1071,14 +1088,14 @@ function renderDay() {
   if (d.story) h += `<div class="story">${LEO}<div class="bubble">${d.story}</div></div>`;
   if (d.idea) h += `<div class="idea">${BULB}<div><b>Гол санаа.</b> ${d.idea}</div></div>`;
   d.items.forEach((it, k) => { h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
-  h += `<div class="win${dayDone(d, id) ? ' on' : ''}" id="win">${LEO}<div>Шилдэг! ${n}-р ${esc(unit)}ийн бүх бодлогыг бодлоо. ${n < N ? 'Дараа нь ' + (n + 1) + '-р ' + esc(unit) + ' рүү!' : 'Чи бүх дэвтрийг дуусгалаа!'}</div></div>`;
+  h += `<div class="win${dayDone(d, id) ? ' on' : ''}" id="win">${LEO}<div>Шилдэг! ${book.years ? dayName(n) + 'ы' : `${n}-р ${esc(unit)}ийн`} бүх бодлогыг бодлоо. ${n < N ? 'Дараа нь ' + esc(dayName(n + 1)) + (book.years ? ' руу!' : ' рүү!') : 'Чи бүх дэвтрийг дуусгалаа!'}</div></div>`;
   h += `<div class="reward" id="rwd"></div>`;
-  h += `<div class="navb"><button id="pv2" ${n < 2 ? 'disabled' : ''}>‹ ${n > 1 ? (n - 1) + '-р ' + esc(unit) : ''}</button><button id="nx2">${n < N ? (n + 1) + '-р ' + esc(unit) + ' ›' : 'Нүүр хуудас ›'}</button></div></article>`;
+  h += `<div class="navb"><button id="pv2" ${n < 2 ? 'disabled' : ''}>‹ ${n > 1 ? esc(dayName(n - 1)) : ''}</button><button id="nx2">${n < N ? esc(dayName(n + 1)) + ' ›' : 'Нүүр хуудас ›'}</button></div></article>`;
   $('#bookmain').innerHTML = h;
-  $('#dn').textContent = `${n}-р ${unit} · ${N}-аас`;
+  $('#dn').textContent = book.years ? `${d.year} он` : `${n}-р ${unit} · ${N}-аас`;
   $('#pv').disabled = n < 2; $('#nx').disabled = n >= N;
-  $('#pv2').onclick = () => location.hash = `#/b/${id}/${n - 1}`;
-  $('#nx2').onclick = () => location.hash = n < N ? `#/b/${id}/${n + 1}` : '#/';
+  $('#pv2').onclick = () => location.hash = dayHref(n - 1);
+  $('#nx2').onclick = () => location.hash = n < N ? dayHref(n + 1) : '#/';
   d.items.forEach((it, k) => it.pr && bindPr(k));
   const th = $('#bookmain details.theory');
   if (th) th.addEventListener('toggle', () => { if (!th.open) return; const key = d.n + '-th', p = { ...(Prog.get(id, key) || {}) }; p.th = [...(p.th || []), Date.now()].slice(-20); Prog.set(id, key, p); });
@@ -1216,7 +1233,7 @@ function afterSolve(e, before, pr, w) {
 /* ---------------- Долоо хоногийн тайлан: js/report.js ---------------- */
 const loadReport = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css/report.css' }), need('script', { src: 'js/report.js' })]);
 const progOf = rows => { const P = {}; (rows || []).forEach(r => { (P[r.book] || (P[r.book] = {}))[r.item] = cleanP(r.data); }); return P; };
-const itemsOf = (books, P, bookOf) => books.flatMap(bm => (bookOf(bm.id)?.days || []).flatMap(d => (d.items || []).flatMap((it, k) => { if (!it.pr) return []; const p = (P[bm.id] || {})[ikey(d, it, k)]; return [{ bm, d, k, it, p, s: statusOf(p) }]; })));
+const itemsOf = (books, P, bookOf) => books.flatMap(bm => (bookOf(bm.id)?.days || []).flatMap(d => (d.items || []).flatMap((it, k) => { if (!it.pr) return []; const p = (P[bm.id] || {})[ikey(d, it, k)]; return [{ bm, d, k, it, p, key: ikey(d, it, k), s: statusOf(p) }]; })));
 const maxOf = P => Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/.test(k)).map(x => x[1]);
 // books: нэвтрээгүй эцэг эхэд серверээс ирсэн нэмэлт дэвтрийн товч (сэдэв, од)
 async function weekReport(el, name, rows, books) {
@@ -1272,7 +1289,7 @@ const Parent = {
     try { this.kids = await API.adminKids(Admin.token); }
     catch (e) { if (e.code === 'NOT_ADMIN') { Admin.clear(); return this.login(); } throw e; }
     const tab = parts[0] || 'home';
-    const tabs = [['home', 'Самбар'], ['kids', 'Бүртгэл'], ['week', '7 хоног'], ['report', 'Тайлан'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо'], ...(CLOUD ? [['safe', 'Нөөц, түүх']] : [])];
+    const tabs = [['home', 'Самбар'], ['kids', 'Бүртгэл'], ['week', '7 хоног'], ['report', 'Тайлан'], ['stats', 'Статистик'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо'], ...(CLOUD ? [['safe', 'Нөөц, түүх']] : [])];
     app.innerHTML = topBar(`<a class="pill" href="#/">Хүүхдийн хэсэг</a><button class="pill" id="aout">Гарах</button>`) +
       `<main class="wrap"><nav class="tabs">${tabs.map(([k, t]) => `<a href="#/parent/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav><div id="pmain"></div></main>`;
     $('#aout').onclick = () => { API.logout(Admin.token); Admin.clear(); location.hash = '#/'; };
@@ -1282,6 +1299,7 @@ const Parent = {
     if (tab === 'kids') return this.kidsTab(m, parts[1]);
     if (tab === 'report') return this.report(m, parts[1]);
     if (tab === 'week') return this.week(m, parts[1]);
+    if (tab === 'stats') { await Promise.all([loadAdmin(), need('script', { src: 'js/stats.js' })]); return window.Stats.view(m, this.kids); }
     if (tab === 'bank') return Bank.view(m, parts.slice(1));
     if (tab === 'settings') return this.settingsTab(m);
   },
@@ -1566,7 +1584,7 @@ const Bank = {
     $('#tf').onsubmit = async e => { e.preventDefault(); const nb = { ...b, days: b.days.map((x, i) => i === di ? { ...x, ed: 1, title: $('#tt').value.trim(), theory: this.field('#tth', d.theory), idea: this.field('#tid', d.idea) } : x) }; try { await this.save(nb); toast('Хадгаллаа.'); this.view(m, [b.id, String(di)]); } catch (err) { toast(errText(err)); } };
   }
 };
-window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD, fmtS, fmtT, fmtN, fmtTime, avatar, loadBoard, errText, ubDay, now };
+window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD, fmtS, fmtT, fmtN, fmtTime, avatar, loadBoard, errText, ubDay, now, progOf, itemsOf, began, startOf, earned };
 
 route().then(() => Fresh.check());
 })();

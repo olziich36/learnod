@@ -369,3 +369,7 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .gz li p{margin:0}.gz .gza{font-weight:900;font-size:18px;margin:4px 0}.gz .btn{width:100%;margin-top:4px}.gz button:focus-visible,.gzbtn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 @keyframes gzin{from{opacity:0;transform:translateY(6px)}}@media(prefers-reduced-motion:reduce){.gz li:last-child{animation:none}}
 .q-play #qg{margin-top:12px}.won #qg{display:none}
+/* Дэвтрийг сэдвээр, оноор солих */
+.bmode{display:flex;gap:6px;background:rgba(255,255,255,.16);border-radius:999px;padding:5px;margin:0 0 12px}
+.bmode a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#fff;font-weight:900;text-decoration:none;white-space:nowrap}
+.bmode a[aria-current]{background:#fff;color:#17203d}.bmode a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
