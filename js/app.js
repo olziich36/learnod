@@ -499,21 +499,24 @@ const Install = {
     if (!on) { el?.remove(); this.ask = null; }
   },
   can() { return !this.inApp && (this.ios || this.android); },
-  btn() { return this.can() && !LS.get('mt_app', 0) ? homeBar('blu', '#/app', '📲', '<b>Апп болгох</b><small>Утас, таблетад</small>', 'Суулгах ▶') : ''; },
+  btn() { return this.can() && !LS.get('mt_app', 0) ? homeBar('blu', '#/app', '📲', '<b>Апп болгох</b><small>Утас, таблетад</small>', this.ios ? 'Заавар ▶' : 'Суулгах ▶') : ''; },
   done() { LS.set('mt_app', 1); this.ask = null; }
 };
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); if (!Session.get()) return; Install.ask = e; LS.del('mt_app'); if (location.hash === '#/app') viewInstall(); });
-window.addEventListener('appinstalled', () => { Install.done(); toast('📲 Апп суулаа! Утасныхаа дэлгэцээс нээгээрэй.', 6000); if (location.hash === '#/app') location.hash = '#/'; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); if (!Session.get() && !Admin.token) return; Install.ask = e; LS.del('mt_app'); if (location.hash === '#/app') viewInstall(); });
+window.addEventListener('appinstalled', () => { Install.done(); toast('📲 Апп суулаа! Утасныхаа дэлгэцээс нээгээрэй.', 6000); if (location.hash === '#/app') location.hash = Session.get() ? '#/' : '#/parent'; });
 async function viewInstall() {
   document.documentElement.style.setProperty('--band', '#1d4fc2');
-  const ua = navigator.userAgent, I = Install, steps = L => `<ol class="inst">${L.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`;
+  const home = Session.get() ? '#/' : '#/parent', ua = navigator.userAgent, I = Install, steps = L => `<ol class="inst">${L.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`;
   const share = '<svg class="ii" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V2M7.5 6.5L12 2l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // iOS 26-аас Safari-гийн Share товч ••• цэсэнд орсон. Шинэ Safari iOS-ийн хувилбараа нуудаг тул Version-оор нь ялгана.
+  const other = /CriOS|FxiOS|EdgiOS/.test(ua), pad = !/iPhone|iPod/.test(ua), dots = +(ua.match(/Version\/(\d+)/) || [])[1] >= 26;
+  const bar = other || pad ? '' : `<div class="sbar" aria-hidden="true"><small>Safari-гийн доод мөр</small><div>${dots ? '<i>‹</i><em>learnod.club</em><b>•••</b>' : `<i>‹</i><i>›</i><b>${share}</b><i>▢</i><i>▢</i>`}</div></div>`;
   let h;
   if (I.inApp) h = '<p>Та аппыг аль хэдийн нээсэн байна. 🎉</p>';
   else if (/FBAN|FBAV|FB_IAB|Messenger|Instagram|; wv\)/.test(ua)) h = `<p>Энэ цонхноос суулгах боломжгүй.</p>${steps([`<b>${I.ios ? 'Safari' : 'Chrome'}</b> хөтчөө нээнэ.`, '<b>learnod.club</b> гэж бичээд нэвтэрнэ.', 'Нүүр хуудасны <b>📲 Апп болгох</b> товчийг дахин дарна.'])}`;
-  else if (I.ios) h = steps([
-    /CriOS|FxiOS|EdgiOS/.test(ua) ? `Хөтчийн цэснээс <b>Share</b> ${share} дарна.` : `<b>Share</b> ${share} дарна. Харагдахгүй бол эхлээд хаягийн мөрний хажуугийн <b>•••</b> дарна.`,
-    'Доош гүйлгээд <b>Add to Home Screen</b> (Нүүр дэлгэцэд нэмэх) сонгоно.',
+  else if (I.ios) h = `<p>iPhone, iPad дээр апп болгохыг ${other ? 'хөтчийн' : 'Safari-гийн'} өөрийнх нь цэснээс хийнэ. Энэ хуудсан дээрээ байгаад дараах 4 алхмыг дагаарай.</p>${bar}` + steps([
+    other ? `Хаягийн мөрний хажуугийн эсвэл хөтчийн цэсэн дэх <b>Share</b> ${share} дарна.` : pad ? `Дэлгэцийн баруун дээд талын <b>Share</b> ${share} дарна.` : dots ? `Дэлгэцийн доод талын <b>•••</b> дараад <b>Share</b> ${share} сонгоно. ${share} шууд харагдаж байвал түүнийг дарна.` : `Дэлгэцийн доод талын дунд байгаа <b>Share</b> ${share} дарна. Доод мөр харагдахгүй бол хуудсыг бага зэрэг доош татаарай.`,
+    'Гарч ирсэн жагсаалтыг доош гүйлгээд <b>Add to Home Screen</b> (Нүүр дэлгэцэд нэмэх) сонгоно. Харагдахгүй бол <b>View More</b> дарна.',
     '<b>Open as Web App</b> гэж гарвал асаалттай үлдээгээд <b>Add</b> дарна.',
     'Дэлгэц дээрх шинэ ⭐ дүрсээр нээгээд <b>нэр, нууц үгээрээ нэг удаа</b> нэвтэрнэ.'
   ]) + '<p class="hint">Од, бодсон бодлого чинь апп дээр хэвээрээ гарч ирнэ. Зугааны булангийн зураг, рекорд, дуусаагүй тоглоом л энэ хөтөч дээр үлдэнэ.</p>';
@@ -522,9 +525,9 @@ async function viewInstall() {
     h = I.ask ? `<p>Доорх товчийг дараад, гарч ирэх цонхонд <b>Install</b> (Суулгах) дарна.</p><button class="btn pri" id="igo">📲 Суулгах</button><details><summary>Болохгүй байна уу?</summary>${man}</details>` : man;
     h += '<p class="hint">Дахин нэвтрэх шаардлагагүй. Од, бодсон бодлого чинь хэвээрээ.</p>';
   }
-  app.innerHTML = topBar('<a class="pill" href="#/">Буцах</a>') + `<main class="wrap"><section class="panel instp"><h2>📲 Апп болгож суулгах</h2><p class="err" id="iq" role="status"></p>${h}</section>
+  app.innerHTML = topBar(`<a class="pill" href="${home}">Буцах</a>`) + `<main class="wrap"><section class="panel instp"><h2>📲 Апп болгож суулгах</h2><p class="err" id="iq" role="status"></p>${h}</section>
     ${I.can() ? '<p class="center"><button class="linkb" id="ihide">Суулгачихсан, нүүрний товчийг нуух</button></p>' : ''}</main>`;
-  if ($('#ihide')) $('#ihide').onclick = () => { I.done(); location.hash = '#/'; };
+  if ($('#ihide')) $('#ihide').onclick = () => { I.done(); location.hash = home; };
   if ($('#igo')) $('#igo').onclick = async () => {
     const e = I.ask; if (!e) return; I.ask = null; // нэг удаа л дуудаж болно
     try { await e.prompt(); await e.userChoice; } catch (x) { /* доорх зааврыг үзүүлнэ */ }
@@ -544,8 +547,10 @@ async function route() {
     if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
     window.Fun?.stop(); window.DTest?.view.leave();
+    Install.sync(!!(Session.get() || Admin.token));
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
-    const s = Session.get(), little = parts[0] === 'little' && !(Install.inApp && !Session.get()); Install.sync(!!s);
+    if (parts[0] === 'app' && !Session.get() && Admin.token) { window.Little?.stop(); return await viewInstall(); }
+    const s = Session.get(), little = parts[0] === 'little' && !(Install.inApp && !Session.get());
     if (!little) window.Little?.stop();
     if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
@@ -1344,7 +1349,7 @@ const Parent = {
     const tab = parts[0] || 'home';
     const tabs = [['home', 'Самбар'], ['kids', 'Бүртгэл'], ['week', '7 хоног'], ['report', 'Тайлан'], ['stats', 'Статистик'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо'], ...(CLOUD ? [['safe', 'Нөөц, түүх']] : [])];
     app.innerHTML = topBar(`<a class="pill" href="#/">Хүүхдийн хэсэг</a><button class="pill" id="aout">Гарах</button>`) +
-      `<main class="wrap"><nav class="tabs">${tabs.map(([k, t]) => `<a href="#/parent/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav><div id="pmain"></div></main>`;
+      `<main class="wrap"><nav class="tabs">${tabs.map(([k, t]) => `<a href="#/parent/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav>${tab === 'home' ? Install.btn() : ''}<div id="pmain"></div></main>`;
     $('#aout').onclick = () => { API.logout(Admin.token); Admin.clear(); location.hash = '#/'; };
     const m = $('#pmain');
     if (SS.get('mt_must_change', false)) return this.mustChange(m);
