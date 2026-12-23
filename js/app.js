@@ -1216,7 +1216,7 @@ function afterSolve(e, before, pr, w) {
 /* ---------------- Долоо хоногийн тайлан: js/report.js ---------------- */
 const loadReport = () => Promise.all([need('link', { rel: 'stylesheet', href: 'css/report.css' }), need('script', { src: 'js/report.js' })]);
 const progOf = rows => { const P = {}; (rows || []).forEach(r => { (P[r.book] || (P[r.book] = {}))[r.item] = cleanP(r.data); }); return P; };
-const itemsOf = (books, P, bookOf) => books.flatMap(bm => (bookOf(bm.id)?.days || []).flatMap(d => (d.items || []).flatMap((it, k) => { if (!it.pr) return []; const p = (P[bm.id] || {})[ikey(d, it, k)]; return [{ bm, d, k, it, p, s: statusOf(p) }]; })));
+const itemsOf = (books, P, bookOf) => books.flatMap(bm => (bookOf(bm.id)?.days || []).flatMap(d => (d.items || []).flatMap((it, k) => { if (!it.pr) return []; const p = (P[bm.id] || {})[ikey(d, it, k)]; return [{ bm, d, k, it, p, key: ikey(d, it, k), s: statusOf(p) }]; })));
 const maxOf = P => Object.entries(P[LITTLE] || {}).filter(([k]) => /^max-\d{8}$/.test(k)).map(x => x[1]);
 // books: нэвтрээгүй эцэг эхэд серверээс ирсэн нэмэлт дэвтрийн товч (сэдэв, од)
 async function weekReport(el, name, rows, books) {
@@ -1272,7 +1272,7 @@ const Parent = {
     try { this.kids = await API.adminKids(Admin.token); }
     catch (e) { if (e.code === 'NOT_ADMIN') { Admin.clear(); return this.login(); } throw e; }
     const tab = parts[0] || 'home';
-    const tabs = [['home', 'Самбар'], ['kids', 'Бүртгэл'], ['week', '7 хоног'], ['report', 'Тайлан'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо'], ...(CLOUD ? [['safe', 'Нөөц, түүх']] : [])];
+    const tabs = [['home', 'Самбар'], ['kids', 'Бүртгэл'], ['week', '7 хоног'], ['report', 'Тайлан'], ['stats', 'Статистик'], ['bank', 'Бодлогын сан'], ['settings', 'Тохиргоо'], ...(CLOUD ? [['safe', 'Нөөц, түүх']] : [])];
     app.innerHTML = topBar(`<a class="pill" href="#/">Хүүхдийн хэсэг</a><button class="pill" id="aout">Гарах</button>`) +
       `<main class="wrap"><nav class="tabs">${tabs.map(([k, t]) => `<a href="#/parent/${k}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav><div id="pmain"></div></main>`;
     $('#aout').onclick = () => { API.logout(Admin.token); Admin.clear(); location.hash = '#/'; };
@@ -1282,6 +1282,7 @@ const Parent = {
     if (tab === 'kids') return this.kidsTab(m, parts[1]);
     if (tab === 'report') return this.report(m, parts[1]);
     if (tab === 'week') return this.week(m, parts[1]);
+    if (tab === 'stats') { await Promise.all([loadAdmin(), need('script', { src: 'js/stats.js' })]); return window.Stats.view(m, this.kids); }
     if (tab === 'bank') return Bank.view(m, parts.slice(1));
     if (tab === 'settings') return this.settingsTab(m);
   },
@@ -1566,7 +1567,7 @@ const Bank = {
     $('#tf').onsubmit = async e => { e.preventDefault(); const nb = { ...b, days: b.days.map((x, i) => i === di ? { ...x, ed: 1, title: $('#tt').value.trim(), theory: this.field('#tth', d.theory), idea: this.field('#tid', d.idea) } : x) }; try { await this.save(nb); toast('Хадгаллаа.'); this.view(m, [b.id, String(di)]); } catch (err) { toast(errText(err)); } };
   }
 };
-window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD, fmtS, fmtT, fmtN, fmtTime, avatar, loadBoard, errText, ubDay, now };
+window.MT = { Data, Prog, API, Bank, Parent, esc, toast, route, Admin, CLOUD, fmtS, fmtT, fmtN, fmtTime, avatar, loadBoard, errText, ubDay, now, progOf, itemsOf, began, startOf, earned };
 
 route().then(() => Fresh.check());
 })();
