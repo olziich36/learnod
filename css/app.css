@@ -396,3 +396,11 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .exbar.low{border-color:var(--coral)}.exbar.low b{color:var(--coral)}
 .opt.pick.pick{border-color:var(--sky);background:var(--skyl);box-shadow:inset 0 0 0 2px var(--sky)}
 .exend{margin:18px 0}
+
+.subt{margin:26px 0 10px;padding:8px 14px;border-left:6px solid var(--tc,var(--sky));background:var(--card);border-radius:0 12px 12px 0;font-size:19px}
+.subn{margin:0 0 12px;padding:10px 14px;border-radius:12px;background:var(--skyl);line-height:1.6}
+/* Англи, монгол хамт: .mn орчуулгын мөр, .say сонсох товч */
+.mn{display:block;margin-top:4px;color:var(--mute);font-weight:600;font-size:.92em}
+.say{float:right;width:44px;height:44px;margin:0 0 6px 10px;border:0;border-radius:50%;background:var(--skyl);cursor:pointer;font-size:20px;line-height:1}
+.say::before{content:'🔊'}.say.on{outline:3px solid var(--sky)}.say.on::before{content:'⏹'}
+.words{list-style:none;margin:8px 0;padding:0}.words li{overflow:hidden;padding:8px 0;border-bottom:1px solid var(--skyl)}.words li b{font-size:1.08em}.words li i{display:block;color:var(--mute)}

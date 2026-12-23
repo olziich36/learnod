@@ -974,6 +974,26 @@ async function loadBoard(el, token, meId) {
       ${wk && wk.week >= 1 ? `<p class="hint lbo">🔥 Энэ 7 хоногийн тэргүүн: <b>${esc(wk.name)}</b> (+${whole(+wk.week)} ★)</p>` : ''}`;
   } catch (e) { el.innerHTML = '<h2>🏆 Уралдаан</h2><p class="hint">Интернэт холбогдохоор харагдана.</p>'; }
 }
+// 🔊 Англи бичвэрийг төхөөрөмжийн өөрийнх нь хоолойгоор уншина. Бодлогын pr.say талбар эсвэл онол доторх <button class="say" data-say="…">.
+// Томьёог үгээр нь бичсэн байх ёстой ("5 to the power 3"). Дахин дарвал зогсоно.
+const Say = {
+  on: 'speechSynthesis' in window,
+  btn: t => Say.on && t ? `<button type="button" class="say" data-say="${esc(t)}" aria-label="Англиар сонсох"></button>` : '',
+  voice() { const V = speechSynthesis.getVoices(); return ['en-GB', 'en-US', 'en'].map(l => V.find(v => v.lang.replace('_', '-').startsWith(l))).find(Boolean); },
+  stop() { if (Say.on) speechSynthesis.cancel(); $$('.say.on').forEach(b => b.classList.remove('on')); },
+  play(b) {
+    const again = b.classList.contains('on'); Say.stop(); if (again || !Say.on) return;
+    const v = Say.voice(); if (!v && speechSynthesis.getVoices().length) return toast('Энэ төхөөрөмжид англи хоолой суулгаагүй байна.', 5000);
+    const L = b.dataset.say.split(/(?<=[.?!:])\s+/); b.classList.add('on'); // урт бичвэрийг зарим хөтөч дундаас нь тасалдаг тул өгүүлбэрээр уншина
+    L.forEach((t, i) => {
+      const u = new SpeechSynthesisUtterance(t); if (v) u.voice = v; u.lang = v ? v.lang : 'en-GB'; u.rate = .85;
+      if (i === L.length - 1) u.onend = u.onerror = () => b.classList.remove('on'); speechSynthesis.speak(u);
+    });
+  }
+};
+document.addEventListener('click', e => { const b = e.target.closest?.('.say'); if (b) { e.preventDefault(); Say.play(b); } });
+addEventListener('hashchange', Say.stop);
+if (Say.on) speechSynthesis.getVoices(); // жагсаалтыг урьдчилж ачаална
 // Тавиур: нэг ангийн төстэй дэвтрүүдийг нүүрэнд нэг карт болгож, дарахад дотор нь задална. Дэвтрийн id-аар ялгана.
 // Шинэ тавиур нэмэх бол энд нэг мөр нэмнэ. Хүүхдэд тухайн ангид ганц дэвтэр нь байвал тавиургүй, шууд харагдана.
 const SHELVES = [
@@ -1204,7 +1224,7 @@ const Exam = {
   html(d) {
     const r = Exam.row(d), L = d.items.filter(it => it.pr);
     if (!r) return `<section class="exin"><h3>⏱ ${d.exam} минутын шалгалт</h3><ul><li>${L.length} асуулт. Дэвтэр, харандаагаа бэлдээрэй.</li>${d.calc === 0 ? '<li>Тооны машин хэрэглэхгүй.</li>' : d.calc ? '<li>Тооны машин хэрэглэж болно.</li>' : ''}<li>Эхэлмэгц цаг явна, хуудсыг хаасан ч зогсохгүй.</li><li>Хариугаа дуустал сольж болно. Дууссаны дараа зөв, буруу, бодолт гарна.</li></ul>${dayLeft() < L.length ? '<p class="hint">📅 Өнөөдрийн үлдсэн шинэ бодлого энэ шалгалтад хүрэхгүй байна. Маргааш өгөөрэй.</p>' : '<button class="btn pri" id="exgo">Шалгалтыг эхлүүлэх ▶</button>'}</section>`;
-    return `<div class="exbar"><span role="timer" aria-label="Үлдсэн цаг">⏱ <b id="exclk"></b></span><span id="excnt"></span></div>` + d.items.map((it, k) => !it.pr ? '' : `<div class="pair one"><div class="pr" id="x${k}"><span class="tag">Асуулт ${k + 1}</span><span class="starv">${starsTxt(itemStars(it))}</span><p class="q">${it.pr.q}</p>${picHtml(it.pr) ? `<div class="pic">${picHtml(it.pr)}</div>` : ''}<div class="opts" role="group" aria-label="Хариултын сонголт">${it.pr.choices.map((c, i) => `<button class="opt${r.an[k] === i ? ' pick' : ''}" data-k="${k}" data-i="${i}" aria-pressed="${r.an[k] === i}">${esc(c)}</button>`).join('')}</div></div></div>`).join('')
+    return `<div class="exbar"><span role="timer" aria-label="Үлдсэн цаг">⏱ <b id="exclk"></b></span><span id="excnt"></span></div>` + d.items.map((it, k) => !it.pr ? '' : `<div class="pair one"><div class="pr" id="x${k}"><span class="tag">Асуулт ${k + 1}</span><span class="starv">${starsTxt(itemStars(it))}</span>${Say.btn(it.pr.say)}<p class="q">${it.pr.q}</p>${picHtml(it.pr) ? `<div class="pic">${picHtml(it.pr)}</div>` : ''}<div class="opts" role="group" aria-label="Хариултын сонголт">${it.pr.choices.map((c, i) => `<button class="opt${r.an[k] === i ? ' pick' : ''}" data-k="${k}" data-i="${i}" aria-pressed="${r.an[k] === i}">${esc(c)}</button>`).join('')}</div></div></div>`).join('')
       + '<div class="exend" id="exend"><button class="btn pri" data-x="ask">Шалгалтаа дуусгах</button></div>';
   },
   bind(d) {
@@ -1242,7 +1262,7 @@ function renderDay() {
   if (d.theory && !exam) h += `<details class="theory"><summary>📖 Онол: дарж унш</summary><div class="tb">${d.theory}</div></details>`;
   if (d.story) h += `<div class="story">${LEO}<div class="bubble">${d.story}</div></div>`;
   if (d.idea) h += `<div class="idea">${BULB}<div><b>Гол санаа.</b> ${d.idea}</div></div>`;
-  if (exam) h += Exam.html(d); else d.items.forEach((it, k) => { h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
+  if (exam) h += Exam.html(d); else d.items.forEach((it, k) => { if (it.sub && it.sub !== d.items[k - 1]?.sub) h += `<h3 class="subt">${esc(it.sub)}</h3>${it.note ? `<div class="subn">💡 ${it.note}</div>` : ''}`; h += `<div class="pair${it.ex && it.pr ? '' : ' one'}">${it.ex ? exHtml(it.ex, k) : ''}${it.pr ? `<div id="w${k}">${prHtml(it.pr, k)}</div>` : ''}</div>`; });
   h += `<div class="win${dayDone(d, id) ? ' on' : ''}" id="win">${LEO}<div>Шилдэг! ${book.years ? dayName(n) + 'ы' : `${n}-р ${esc(unit)}ийн`} бүх бодлогыг бодлоо. ${n < N ? 'Дараа нь ' + esc(dayName(n + 1)) + (book.years ? ' руу!' : ' рүү!') : 'Чи бүх дэвтрийг дуусгалаа!'}</div></div>`;
   h += `<div class="reward" id="rwd"></div>`;
   h += `<div class="navb"><button id="pv2" ${n < 2 ? 'disabled' : ''}>‹ ${n > 1 ? esc(dayName(n - 1)) : ''}</button><button id="nx2">${n < N ? esc(dayName(n + 1)) + ' ›' : 'Нүүр хуудас ›'}</button></div></article>`;
@@ -1278,7 +1298,7 @@ function prHtml(pr, k) {
   const st = statusOf(p), ok = !!p.ok;
   const cls = ok ? (p.v || p.self === 0 ? ' ws done' : ' ok done') : '';
   const pot = calcE(stars, p);
-  let h = `<div class="pr${cls}" id="p${k}"><span class="tag">Бодлого ${k + 1}</span><span class="starv" title="${stars} од">${starsTxt(stars)}</span> <span class="src">${esc(pr.src || '')}</span><p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}`;
+  let h = `<div class="pr${cls}" id="p${k}"><span class="tag">Бодлого ${k + 1}</span><span class="starv" title="${stars} од">${starsTxt(stars)}</span> <span class="src">${esc(pr.src || '')}</span>${Say.btn(pr.say)}<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}`;
   if (pr.type === 'self') {
     if (!p.v) h += `<div class="self">Дэвтэртээ бодоод хариугаа гаргасны дараа бодолттой тулгаарай.<div class="btns"><button class="btn pri" data-a="reveal">Бодоод дууссан, бодолттой тулгах</button></div></div>`;
     else {
@@ -1408,7 +1428,7 @@ function famProblem(x) {
   if (!pr.q) return '<p class="hint">Энэ нэмэлт дэвтрийн асуултыг зөвхөн админ харна.</p>';
   const opts = (L, a, bad) => `<ul class="bopts">${L.map((c, i) => `<li class="${i === a ? 'good' : bad(i) ? 'badl' : ''}">${i === a ? '✓ ' : bad(i) ? '✗ ' : ''}${esc(c)}</li>`).join('')}</ul>`;
   const key = '<p class="hint">✓ зөв хариу, ✗ хүүхдийн сонгосон буруу хариу</p>', sol = t => t ? `<details><summary>📘 Бодолт харах</summary><div class="sol">${t}</div></details>` : '';
-  let h = `<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}`;
+  let h = `${Say.btn(pr.say)}<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}`;
   if (pr.type === 'multi') h += pr.parts.map((pt, j) => (pt.label ? `<p>${esc(pt.label)}</p>` : '') + opts(pt.choices, pt.answer, i => picked.includes(j + ':' + i))).join('') + key;
   else if (pr.type === 'choice' || pr.choices && typeof pr.choices[0] === 'string' && pr.type !== 'little') h += opts(pr.choices, pr.answer, i => picked.includes(i)) + key;
   else if (pr.type === 'self') h += `${pr.ans ? `<p><b>Зөв хариу: ${pr.ans}</b></p>` : ''}<p class="hint">Дэвтэр дээрээ бодоод өөрөө шалгадаг бодлого тул хүүхдийн хариу хадгалагдаагүй.</p>`;
@@ -1689,7 +1709,7 @@ const Bank = {
   preview(x, g) {
     const pr = x.pr, opts = (L, a) => `<ul class="bopts">${L.map((c, i) => `<li class="${i === a ? 'good' : ''}">${i === a ? '✓ ' : ''}${esc(c)}</li>`).join('')}</ul>`;
     const ans = pr.type === 'multi' ? pr.parts.map(p => (p.label ? `<p>${esc(p.label)}</p>` : '') + opts(p.choices, p.answer)).join('') : pr.type === 'self' ? (pr.ans ? `<p><b>Хариу: ${pr.ans}</b></p>` : '') : opts(pr.choices || [], pr.answer);
-    return `<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}${ans}${pr.hint ? `<p>💡 <b>Сэжүүр:</b> ${pr.hint}</p>` : ''}<p>📘 <b>Бодолт:</b> ${pr.sol || ''}</p>${x.ex ? `<p>🔎 <b>Төстэй жишээ:</b> ${x.ex.q}</p>${x.ex.pic ? `<div class="pic">${x.ex.pic}</div>` : ''}<p>${x.ex.sol || ''}</p>` : ''}${g ? `<div class="hintbox"><p>🆘 <b>«Гацлаа» заавар:</b> ${g.q}</p>${g.pic ? `<div class="pic">${g.pic}</div>` : ''}<ol>${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>${g.ans ? `<p>✔ Хариу: ${g.ans}</p>` : ''}</div>` : ''}`;
+    return `${Say.btn(pr.say)}<p class="q">${pr.q}</p>${picHtml(pr) ? `<div class="pic">${picHtml(pr)}</div>` : ''}${ans}${pr.hint ? `<p>💡 <b>Сэжүүр:</b> ${pr.hint}</p>` : ''}<p>📘 <b>Бодолт:</b> ${pr.sol || ''}</p>${x.ex ? `<p>🔎 <b>Төстэй жишээ:</b> ${x.ex.q}</p>${x.ex.pic ? `<div class="pic">${x.ex.pic}</div>` : ''}<p>${x.ex.sol || ''}</p>` : ''}${g ? `<div class="hintbox"><p>🆘 <b>«Гацлаа» заавар:</b> ${g.q}</p>${g.pic ? `<div class="pic">${g.pic}</div>` : ''}<ol>${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>${g.ans ? `<p>✔ Хариу: ${g.ans}</p>` : ''}</div>` : ''}`;
   },
   dayView(m, b, di, edit) {
     const d = b.days[di]; if (!d) { location.hash = '#/parent/bank/' + b.id; return; }
@@ -1709,7 +1729,7 @@ const Bank = {
       $('#pnone').onclick = () => { newPic = null; $('#pprev').innerHTML = '<span class="hint">Зураггүй</span>'; };
       $('#pf2').onsubmit = async e => {
         e.preventDefault();
-        const npr = { ...pr, q: this.field('#pq', pr.q), sol: this.field('#ps', pr.sol) || 'Бодолт оруулаагүй.', hint: this.field('#ph', pr.hint), stars: +$('#pst').value };
+        const npr = { ...pr, q: this.field('#pq', pr.q), sol: this.field('#ps', pr.sol) || 'Бодолт оруулаагүй.', hint: this.field('#ph', pr.hint), stars: +$('#pst').value }; if (npr.q !== pr.q) delete npr.say;
         if (choice) {
           const vals = $$('.pc').map(x => x.value.trim()), sel = +(($('input[name=ans]:checked') || {}).value ?? -1);
           if (sel < 0 || !vals[sel]) { $('#pe2').textContent = 'Зөв хариугаа (хоосон биш сонголтыг) тэмдэглэнэ үү.'; return; }
