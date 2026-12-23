@@ -373,3 +373,8 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .bmode{display:flex;gap:6px;background:rgba(255,255,255,.16);border-radius:999px;padding:5px;margin:0 0 12px}
 .bmode a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:999px;color:#fff;font-weight:900;text-decoration:none;white-space:nowrap}
 .bmode a[aria-current]{background:#fff;color:#17203d}.bmode a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+/* Апп болгож суулгах заавар (#/app) */
+.instp{font-size:17px}.instp .btn.pri{width:100%;font-size:20px;min-height:56px;margin:4px 0 14px}.instp .err:empty{display:none}.instp summary{cursor:pointer;padding:8px 0}
+.inst{list-style:none;margin:12px 0;padding:0;counter-reset:i;display:grid;gap:14px}.inst li{counter-increment:i;display:flex;gap:12px;align-items:flex-start}
+.inst li::before{content:counter(i);flex:none;width:34px;height:34px;border-radius:50%;background:var(--sun);color:#17203d;display:grid;place-items:center;font-weight:900}.inst li>span{padding-top:3px}
+.ii{display:inline-block;width:22px;height:22px;vertical-align:-4px;color:var(--sky)}

@@ -484,6 +484,57 @@ const Known = {
 };
 const Admin = { get token() { return SS.get('mt_admin', null); }, set(t) { SS.set('mt_admin', t); }, clear() { SS.del('mt_admin'); } };
 
+/* ---------------- Апп болгож суулгах (#/app) ----------------
+   Зөвхөн нэвтэрсэн хүнд: manifest-ийг нэвтэрсний дараа л холбоно, товч нь нүүрэнд гарна. Суулгасан апп нэвтрээгүй бол
+   зөвхөн нэвтрэх хэсгийг харуулна. Service worker зориуд байхгүй: файлыг өөрөө хадгалбал хуучин хувилбар дээр үлдээж болно.
+   Android-д апп хөтөчтэйгөө нэг санах ойтой. iPhone, iPad-д тусдаа тул нэг удаа дахин нэвтэрч, явцаа серверээс авна. */
+const Install = {
+  ask: null,
+  inApp: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+  ios: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  android: /Android/.test(navigator.userAgent),
+  sync(on) {
+    const el = $('link[rel=manifest]');
+    if (on && !el) document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'manifest.webmanifest' }));
+    if (!on) { el?.remove(); this.ask = null; }
+  },
+  can() { return !this.inApp && (this.ios || this.android); },
+  btn() { return this.can() && !LS.get('mt_app', 0) ? homeBar('blu', '#/app', '📲', '<b>Апп болгох</b><small>Утас, таблетад</small>', 'Суулгах ▶') : ''; },
+  done() { LS.set('mt_app', 1); this.ask = null; }
+};
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); if (!Session.get()) return; Install.ask = e; LS.del('mt_app'); if (location.hash === '#/app') viewInstall(); });
+window.addEventListener('appinstalled', () => { Install.done(); toast('📲 Апп суулаа! Утасныхаа дэлгэцээс нээгээрэй.', 6000); if (location.hash === '#/app') location.hash = '#/'; });
+async function viewInstall() {
+  document.documentElement.style.setProperty('--band', '#1d4fc2');
+  const ua = navigator.userAgent, I = Install, steps = L => `<ol class="inst">${L.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`;
+  const share = '<svg class="ii" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V2M7.5 6.5L12 2l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let h;
+  if (I.inApp) h = '<p>Та аппыг аль хэдийн нээсэн байна. 🎉</p>';
+  else if (/FBAN|FBAV|FB_IAB|Messenger|Instagram|; wv\)/.test(ua)) h = `<p>Энэ цонхноос суулгах боломжгүй.</p>${steps([`<b>${I.ios ? 'Safari' : 'Chrome'}</b> хөтчөө нээнэ.`, '<b>learnod.club</b> гэж бичээд нэвтэрнэ.', 'Нүүр хуудасны <b>📲 Апп болгох</b> товчийг дахин дарна.'])}`;
+  else if (I.ios) h = steps([
+    /CriOS|FxiOS|EdgiOS/.test(ua) ? `Хөтчийн цэснээс <b>Share</b> ${share} дарна.` : `<b>Share</b> ${share} дарна. Харагдахгүй бол эхлээд хаягийн мөрний хажуугийн <b>•••</b> дарна.`,
+    'Доош гүйлгээд <b>Add to Home Screen</b> (Нүүр дэлгэцэд нэмэх) сонгоно.',
+    '<b>Open as Web App</b> гэж гарвал асаалттай үлдээгээд <b>Add</b> дарна.',
+    'Дэлгэц дээрх шинэ ⭐ дүрсээр нээгээд <b>нэр, нууц үгээрээ нэг удаа</b> нэвтэрнэ.'
+  ]) + '<p class="hint">Од, бодсон бодлого чинь апп дээр хэвээрээ гарч ирнэ. Зугааны булангийн зураг, рекорд, дуусаагүй тоглоом л энэ хөтөч дээр үлдэнэ.</p>';
+  else {
+    const man = steps(['Хөтчийн <b>⋮</b> (эсвэл <b>≡</b>) цэсийг нээнэ.', '<b>Install app</b> (Апп суулгах) эсвэл <b>Add to Home screen</b> (Нүүр дэлгэцэд нэмэх) сонгоно.', '<b>Install</b> дарна. Дэлгэц дээр ⭐ дүрс гарч ирнэ.']);
+    h = I.ask ? `<p>Доорх товчийг дараад, гарч ирэх цонхонд <b>Install</b> (Суулгах) дарна.</p><button class="btn pri" id="igo">📲 Суулгах</button><details><summary>Болохгүй байна уу?</summary>${man}</details>` : man;
+    h += '<p class="hint">Дахин нэвтрэх шаардлагагүй. Од, бодсон бодлого чинь хэвээрээ.</p>';
+  }
+  app.innerHTML = topBar('<a class="pill" href="#/">Буцах</a>') + `<main class="wrap"><section class="panel instp"><h2>📲 Апп болгож суулгах</h2><p class="err" id="iq" role="status"></p>${h}</section>
+    ${I.can() ? '<p class="center"><button class="linkb" id="ihide">Суулгачихсан, нүүрний товчийг нуух</button></p>' : ''}</main>`;
+  if ($('#ihide')) $('#ihide').onclick = () => { I.done(); location.hash = '#/'; };
+  if ($('#igo')) $('#igo').onclick = async () => {
+    const e = I.ask; if (!e) return; I.ask = null; // нэг удаа л дуудаж болно
+    try { await e.prompt(); await e.userChoice; } catch (x) { /* доорх зааврыг үзүүлнэ */ }
+    if (location.hash === '#/app' && !I.ask) viewInstall();
+  };
+  // Илгээгээгүй явц байвал апп руу шилжихээс өмнө серверт хадгална
+  await Prog.flush();
+  if ($('#iq') && Object.keys(Prog.q).length) $('#iq').textContent = 'Бодсон бодлогын чинь зарим нь хараахан хадгалагдаагүй байна. Интернэтээ шалгаад, энэ хуудсыг дахин нээгээд дараа нь суулгаарай.';
+}
+
 /* ---------------- Чиглүүлэгч ---------------- */
 async function route() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -494,7 +545,7 @@ async function route() {
     if (parts[0] !== 'chess') window.ChessUI?.stop();
     window.Fun?.stop(); window.DTest?.view.leave();
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
-    const s = Session.get(), little = parts[0] === 'little';
+    const s = Session.get(), little = parts[0] === 'little' && !(Install.inApp && !Session.get()); Install.sync(!!s);
     if (!little) window.Little?.stop();
     if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
@@ -507,6 +558,7 @@ async function route() {
     if (parts[0] === 'find') return await viewFind();
     if (parts[0] === 'fix') return await viewFix();
     if (parts[0] === 'test') return await viewTest();
+    if (parts[0] === 'app') return await viewInstall();
     return viewHome();
   } catch (e) {
     console.error(e);
@@ -518,11 +570,11 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest|eq|fun|find|fix|family|test)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|quest|eq|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
     else if (/^#\/(little|chess|quest|eq|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
-    if (e.code === 'NO_SESSION') { Session.clear(); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
+    if (e.code === 'NO_SESSION') { Session.clear(); Install.sync(false); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
   }
 }
@@ -533,7 +585,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|quest|eq|fun)\/?|#\/family\/?|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|quest|eq|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -607,7 +659,7 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout
+    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
   });
   if (!parts.length && Prog.synced) rankParty();
 }
@@ -872,6 +924,7 @@ function viewHome() {
   </div><div id="hfix"></div></div></header>
   <main class="wrap">
     <div id="fam"></div>
+    ${Install.btn()}
     ${DayTest.btn()}
     ${eqBtn()}
     ${chessBtn()}
