@@ -404,3 +404,10 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .say{float:right;width:44px;height:44px;margin:0 0 6px 10px;border:0;border-radius:50%;background:var(--skyl);cursor:pointer;font-size:20px;line-height:1}
 .say::before{content:'🔊'}.say.on{outline:3px solid var(--sky)}.say.on::before{content:'⏹'}
 .words{list-style:none;margin:8px 0;padding:0}.words li{overflow:hidden;padding:8px 0;border-bottom:1px solid var(--skyl)}.words li b{font-size:1.08em}.words li i{display:block;color:var(--mute)}
+/* Хариугаа бичих бодлого */
+.ansf{display:flex;gap:10px;align-items:center;margin:12px 0 8px}
+.ansf label{font-weight:900}
+.ansf input{flex:1;max-width:220px;min-height:56px;font:inherit;font-size:22px;font-weight:900;text-align:center;border:2.5px solid var(--sky);border-radius:16px;background:var(--card);color:var(--ink);padding:6px 10px}
+.ansf input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.ansf input:disabled{background:var(--teal);border-color:var(--teal);color:#fff;opacity:1;-webkit-text-fill-color:#fff}
+.ansf .btn{min-height:56px}
