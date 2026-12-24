@@ -1,7 +1,7 @@
 /* Хувийн шатрын сургалт (#/coach). Агуулга нь энд биш, баазын «coach» төрлийн дэвтэрт (days[0].data) байна: сервер зөвхөн тэр дэвтэр оноосон бүртгэлд өгнө.
    Од, өдрийн хязгаар, уралдаанд ордоггүй: явцын бичлэгт ok, w, h, v, e талбарыг хэзээ ч бүү ашигла (app.js-ийн began, leaderboard тэднийг тоолдог).
-   Явц: "L-<хувилбар>", "X-<хувилбар>" (үргэлжлэл), "T-<урхи>", "P-<байрлал>" {lv: давталтын шат, due: дараагийн өдөр, cnt, bad}; "D-<өдөр>" {ln, ps, sec}; "G-<цаг>" {ra, rb, rc, res}; "plan" {from}
-   data: { rules, stats, plan, ten, traps, lines, pos, cats, slips, learn, watch } — бүтцийг README-ээс үз.
+   Явц: "L-<хувилбар>", "X-<хувилбар>" (үргэлжлэл), "T-<урхи>", "P-<байрлал>" {lv: давталтын шат, due: дараагийн өдөр, cnt, bad}; "M-<сарын өдөр>" {sa..sh, dn}, "Z-<заавал сурах>" {dn}, "D-<өдөр>" {ln, ps, sec}; "G-<цаг>" {ra, rb, rc, res}; "plan" {from}
+   data: { rules, stats, plan, month, rep, log, ten, traps, lines, pos, cats, slips, learn, watch } — бүтцийг README-ээс үз.
    window.CoachUI.view(app, parts, store) — store: { load, get, set, all, day, top } */
 (() => {
 'use strict';
@@ -44,10 +44,11 @@ function today() {
 }
 
 /* ---------------- Хуудасны хүрээ ---------------- */
-const TABS = [['', '☀️', 'Өнөөдөр'], ['ten', '🔟', '10 гараа'], ['open', '♟️', 'Гараа'], ['slip', '📉', 'Хаана алддаг'], ['pos', '🎯', 'Дасгал'], ['learn', '📖', 'Сурах'], ['watch', '⚠️', 'Анхаарах']];
+const TABS = [['', '☀️', 'Өнөөдөр'], ['month', '📅', 'Сар'], ['ten', '♟️', 'Үндсэн гараа'], ['open', '📚', 'Бүх хувилбар'], ['slip', '📉', 'Шинжилгээ'], ['pos', '🎯', 'Дасгал'], ['learn', '📖', 'Сурах'], ['watch', '⚠️', 'Анхаарах']];
 function page(tab, html) {
+  if (tab === 'open' && D.ten) tab = 'ten';
   document.documentElement.style.setProperty('--band', '#1f3b57');
-  app.innerHTML = st.top + `<div class="co"><nav class="co-tabs" aria-label="Хэсгүүд">${TABS.filter(t => t[0] !== 'ten' || D.ten).map(([k, i, t]) => `<a href="#/coach${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${t}</a>`).join('')}</nav><main class="wrap co-main">${html}</main></div>`;
+  app.innerHTML = st.top + `<div class="co"><nav class="co-tabs" aria-label="Хэсгүүд">${TABS.filter(t => t[0] === 'ten' ? D.ten : t[0] === 'month' ? D.month : t[0] !== 'open' || !D.ten).map(([k, i, t]) => `<a href="#/coach${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${t}</a>`).join('')}</nav><main class="wrap co-main">${html}</main></div>`;
   const nav = $('.co-tabs'), cur = $('[aria-current]', nav); if (cur) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
   scrollTo(0, 0);
 }
@@ -70,7 +71,52 @@ function player(host, { fen = START, mv, san = [], say = {}, flip, at = 0, from 
 document.addEventListener('keydown', e => { if (keys && !e.target.closest('.cb,input,select,textarea')) keys(e); });
 
 /* ---------------- Өнөөдөр ---------------- */
+// Сарын хичээл. "M-<өдөр>" {sa..sf: алхам хийсэн, dn: дуусгасан өдөр}. Дараагийн өдөр нь хуанлигаар биш, өмнөхийг дуусгаснаар нээгдэнэ
+const SK = i => 's' + 'abcdefgh'[i], dayOf = n => D.month.days.find(d => d.n === n);
+const dueKeys = () => { const t = today(); return [...t.due, ...t.nx]; };
+const stepDone = (d, i) => !!rec('M-' + d.n)[SK(i)];
+function markStep(n, i, on = 1) {
+  const d = dayOf(n), x = { ...rec('M-' + n), [SK(i)]: on }; if (rec('plan').from == null) st.set('plan', { from: st.day() });
+  if (d.steps.every((q, j) => q.opt || x[SK(j)])) x.dn = x.dn || st.day(); else x.dn = 0; st.set('M-' + n, x);
+}
+const dayDone = n => !!rec('M-' + n).dn;
+function curDay() { const L = D.month.days, i = L.findIndex(d => !dayDone(d.n)); if (i < 0) return L[L.length - 1].n; const p = L[i - 1]; return p && rec('M-' + p.n).dn === st.day() ? p.n : L[i].n; }
+const weekOf = d => D.month.weeks[d.w - 1];
+function stepKeys(s) {
+  if (s.k === 'rep') return dueKeys();
+  if (s.k === 'L') return s.ids;
+  const L = D.pos.filter(p => s.c.includes(p.c) && (!s.o || s.o.includes(p.o))).map(p => 'P-' + p.id), o = k => isDue(k) ? 0 : !known(k) ? 1 : 2; // эхлээд давтах, дараа нь шинэ
+  return L.map((k, i) => [k, o(k), rec(k).due || 0, i]).sort((a, z) => a[1] - z[1] || a[2] - z[2] || a[3] - z[3]).slice(0, s.n).map(a => a[0]);
+}
+function viewDay(n, tab, back) {
+  const d = dayOf(n), w = weekOf(d), all = D.month.days.length, fin = dayDone(n), i0 = d.steps.findIndex((s, i) => !stepDone(d, i)), left = d.steps.reduce((a, s, i) => a + (stepDone(d, i) || s.opt ? 0 : s.m), 0);
+  const nx = dayOf(n + 1), did = D.month.days.filter(x => dayDone(x.n)).length;
+  const row = (s, i) => {
+    const ok = stepDone(d, i), none = s.k === 'rep' && !ok && !dueKeys().length;
+    const b = none ? `<button class="btn${i === i0 ? ' pri' : ''}" data-ck="${i}">Давтах зүйл алга. Дараагийнх</button>` : s.k === 'R' ? `<a class="btn${i === i0 ? ' pri' : ''}" href="#/coach/learn/${s.id}" data-r="${i}">${ok ? 'Дахин унших' : 'Унших'}</a>` : s.k === 'G' ? `<button class="btn${i === i0 ? ' pri' : ''}" data-ck="${i}">${ok ? 'Болиулах' : 'Хийсэн'}</button>${s.log ? '<a class="btn" href="#/coach/watch">Тэмдэглэл</a>' : ''}` : `<button class="btn${i === i0 ? ' pri' : ''}" data-go="${i}">${ok ? 'Дахин хийх' : 'Эхлэх'}</button>`;
+    return `<li class="${ok ? 'ok' : ''}"><i aria-hidden="true">${ok ? '✓' : i + 1}</i><div><h3>${esc(s.t)}<small>${s.m} мин${s.opt ? ', цаг байвал' : ''}</small></h3>${s.d ? `<p>${esc(s.d)}</p>` : ''}<div class="co-ctl">${b}</div></div></li>`;
+  };
+  page(tab, `${back ? `<p><a href="#/coach/month">‹ Сарын хичээл</a></p>` : ''}<h1>${n}-р өдөр: ${esc(d.t)}</h1><p class="co-lead">${d.w}-р долоо хоног. ${esc(w.t)}. ${fin ? 'Энэ өдөр дууссан.' : `Үлдсэн нь ${left} минут орчим.`}</p>
+    ${fin && nx ? `<section class="panel co-hero"><p>Сайн байна. Маргааш ${n + 1}-р өдөр нээгдэнэ.</p><a class="btn" href="#/coach/month/${n + 1}">${n + 1}-р өдрийг одоо эхлэх</a></section>` : ''}
+    <ol class="co-steps panel">${d.steps.map(row).join('')}</ol>
+    ${tab ? '' : `<section class="panel"><h2>Ахиц</h2>${bar('Сарын хичээл, өдөр', did, all)}${bar('Гарааны хувилбар', D.lines.filter(x => !x.alt && known('L-' + x.id)).length, D.lines.filter(x => !x.alt).length)}${bar('Урхи', D.traps.filter(x => known('T-' + x.id)).length, D.traps.length)}${bar('Өөрийн байрлал', D.pos.filter(x => known('P-' + x.id)).length, D.pos.length)}</section>
+    <section class="panel"><h2>Тоглохын өмнө: 3 дүрэм</h2><ol class="co-rules">${D.rules.map(r => `<li><b>${esc(r[0])}</b> ${esc(r[1])}</li>`).join('')}</ol></section>`}`);
+  const here = '#/coach' + (back ? '/month/' + n : '');
+  $$('[data-go]').forEach(b => b.onclick = () => { const i = +b.dataset.go, K = stepKeys(d.steps[i]); if (K.length) start(K, here, [n, i]); });
+  $$('[data-ck]').forEach(b => b.onclick = () => { const i = +b.dataset.ck; markStep(n, i, stepDone(d, i) ? 0 : 1); viewDay(n, tab, back); });
+  $$('[data-r]').forEach(b => b.onclick = () => markStep(n, +b.dataset.r));
+}
+function viewMonth(id) {
+  const M = D.month; if (id && dayOf(+id)) return viewDay(+id, 'month', true);
+  const c = curDay();
+  page('month', `<h1>${esc(M.t)}</h1><p class="co-lead">${esc(M.d)}</p>
+    ${M.weeks.map((w, i) => `<section class="panel"><h2>${i + 1}-р долоо хоног: ${esc(w.t)}</h2><p>${esc(w.d)}</p><ul class="co-list">${M.days.filter(d => d.w === i + 1).map(d => `<li${d.n === c ? ' class="on"' : ''}><a href="#/coach/month/${d.n}">${d.n}. ${esc(d.t)}</a>${dayDone(d.n) ? '<span class="co-st ok">✓</span>' : `<span class="co-st">${d.steps.reduce((a, s) => a + (s.opt ? 0 : s.m), 0)} мин</span>`}</li>`).join('')}</ul></section>`).join('')}
+    <section class="panel"><h2>Заавал сурах зүйлс</h2><p>${esc(M.mustNote)}</p><div class="co-chk">${M.must.map((m, i) => `<div class="co-must"><label class="co-ck"><input type="checkbox" data-z="${i}"${rec('Z-' + i).dn ? ' checked' : ''}> <span>${esc(m[0])}<small>${esc(m[1])}</small></span></label><a href="#/coach/${m[2]}">Нээх</a></div>`).join('')}</div></section>
+    <section class="panel"><h2>Зорилго</h2><ul class="co-pts">${M.goal.map(p => `<li><b>${esc(p[0])}</b> ${esc(p[1])}</li>`).join('')}</ul></section>`);
+  $$('[data-z]').forEach(b => b.onchange = () => st.set('Z-' + b.dataset.z, { dn: b.checked ? 1 : 0 }));
+}
 function viewToday() {
+  if (D.month) return viewDay(curDay(), '');
   const t = today(), n = t.all.length, did = rec('D-' + st.day()), L = D.lines.filter(x => !x.alt), ln = L.filter(x => known('L-' + x.id)).length, pn = D.pos.filter(x => known('P-' + x.id)).length;
   const fresh = rec('plan').from == null, min = Math.max(1, Math.round(t.all.reduce((s, k) => s + (k[0] === 'P' ? 1 : 1.2), 0)));
   page('', `<h1>${n ? 'Өнөөдрийн бэлтгэл' : 'Өнөөдрийнх дууслаа'}</h1>
@@ -84,7 +130,7 @@ function viewToday() {
 const bar = (t, a, b) => `<div class="co-bar"><span>${t}</span><b>${a} / ${b}</b><i><i style="width:${b ? a / b * 100 : 0}%"></i></i></div>`;
 
 /* ---------------- Дасгалын урсгал ---------------- */
-function start(L, back) { Q = { L: L.slice(), i: 0, back, ok: 0, bad: 0, again: new Set(), one: L.length === 1 }; step(); }
+function start(L, back, mark) { Q = { L: L.slice(), i: 0, back, ok: 0, bad: 0, again: new Set(), one: L.length === 1, mark }; step(); }
 function step() {
   gen++; keys = null; const k = Q.L[Q.i];
   if (!k) return done();
@@ -97,8 +143,9 @@ function next(k, clean) {
   if (!clean && first && !Q.one) { Q.again.add(k); Q.L.push(k); } // алдсаныг энэ удаагийн төгсгөлд нэг дахина
 }
 function done() {
+  if (Q.mark) markStep(...Q.mark);
   const b = Q.back; page('', `<h1>Дууслаа</h1><section class="panel co-hero"><p class="co-num">${Q.ok} / ${Q.ok + Q.bad}</p><p>анхны оролдлогоор алдаагүй.${Q.bad ? ` Алдсан ${Q.bad} нь маргааш дахин гарна.` : ''}</p><a class="btn pri co-big" href="${b}">Буцах</a></section>`);
-  if (location.hash === b) $('.co-hero .btn').onclick = e => { e.preventDefault(); route(['']); };
+  if (location.hash === b) $('.co-hero .btn').onclick = e => { e.preventDefault(); route(b.split('/').slice(2)); };
 }
 function frame(kind, title, k) {
   document.documentElement.style.setProperty('--band', '#1f3b57');
@@ -214,7 +261,7 @@ function viewTen(id, tid) {
   if (x) {
     const L = x.ln.map(line), P = D.pos.filter(p => p.o === x.id), pn = P.filter(p => known('P-' + p.id)).length;
     const list = (w, h) => { const M = T.filter(t => t.w === w); return M.length ? `<h3>${h}</h3><ul class="co-list">${M.map(t => `<li><a href="#/coach/ten/${x.id}/${t.id}">${esc(t.t)}</a>${mark('T-' + t.id)}</li>`).join('')}</ul>` : ''; };
-    page('ten', `<p><a href="#/coach/ten">‹ 10 гараа</a></p><h1>${esc(x.t)}</h1><p class="co-lead">${esc(x.lead)}</p>
+    page('ten', `<p><a href="#/coach/ten">‹ Үндсэн гараа</a></p><h1>${esc(x.t)}</h1><p class="co-lead">${esc(x.lead)}</p>
       <section class="panel"><h2>Яаж давуу болох вэ</h2><ul class="co-pts">${x.adv.map(p => `<li><b>${esc(p[0])}</b> ${esc(p[1])}</li>`).join('')}</ul></section>
       <section class="panel"><div class="co-gh"><h2>Хамгийн зөв хувилбарууд</h2><button class="btn sm" id="al">Бүгдийг давтах</button></div><ul class="co-list">${L.map(l => `<li><a href="#/coach/open/${l.id}">${esc(l.t)}</a>${mark('L-' + l.id)}</li>`).join('')}</ul></section>
       ${T.length ? `<section class="panel"><div class="co-gh"><h2>Урхи (трапп)</h2><button class="btn sm" id="at">Бүгдийг давтах</button></div>${list('me', 'Чи барина')}${list('op', 'Чамайг барих гэнэ')}</section>` : ''}
@@ -223,7 +270,7 @@ function viewTen(id, tid) {
     on('#al', L.map(l => 'L-' + l.id)); on('#at', T.map(t => 'T-' + t.id)); on('#ap', P.map(p => 'P-' + p.id)); return;
   }
   const row = t => `<li><a href="#/coach/ten/${t.id}">${esc(t.t)}<small>${t.n} тоглолт, ${t.sc}% оноо</small></a><span class="co-st">${t.ln.filter(l => known('L-' + l)).length} / ${t.ln.length}</span></li>`;
-  page('ten', `<h1>Чиний 10 үндсэн гараа</h1><p class="co-lead">${esc(D.tenNote)}</p>${['w', 'b'].map(s => `<h2>${s === 'w' ? 'Цагаанаар' : 'Хараар'}</h2><ul class="co-list panel">${D.ten.filter(t => t.s === s).map(row).join('')}</ul>`).join('')}`);
+  page('ten', `<h1>Чиний ${D.ten.length} үндсэн гараа</h1><p class="co-lead">${esc(D.tenNote)}</p>${['w', 'b'].map(s => `<h2>${s === 'w' ? 'Цагаанаар' : 'Хараар'}</h2><ul class="co-list panel">${D.ten.filter(t => t.s === s).map(row).join('')}</ul>`).join('')}<p><a href="#/coach/open">Бүх хувилбарын жагсаалт (${D.lines.length})</a></p>`);
 }
 
 /* ---------------- Хаана алддаг ---------------- */
@@ -235,12 +282,16 @@ function curve(c, at) {
 function viewSlip(id) {
   const x = id && D.slips.find(s => s.id === id);
   if (x) {
-    page('slip', `<p><a href="#/coach/slip">‹ Бүх гараа</a></p><h1>${esc(x.t)}</h1><p class="co-lead">${esc(x.sum)}</p><div class="co-two"><div id="pl"></div><div><section class="panel"><h2>Дундаж үнэлгээ, чиний талаас</h2>${curve(x.c, x.at)}<p class="hint">${x.n} тоглолт. Хэвтээ тэнхлэг: нүүдлийн дугаар.</p></section><section class="panel"><h2>Хамгийн их давтагдсан алдаа</h2><ul class="co-list co-err">${x.err.map((e, i) => `<li><button data-e="${i}"${i ? '' : ' class="on"'}><b>${esc(e.hisS)}</b> биш, <b>${esc(e.okS)}</b><small>${e.k} удаа, дунджаар ${sign(-e.loss)} хүү${e.sc != null ? `, ${e.sc}% оноо` : ''}</small></button></li>`).join('')}</ul></section></div></div>`);
+    page('slip', `<p><a href="#/coach/slip">‹ Бүх гараа</a></p><h1>${esc(x.t)}</h1><p class="co-lead">${esc(x.sum)}</p><div class="co-two"><div id="pl"></div><div><section class="panel"><h2>Дундаж үнэлгээ, чиний талаас</h2>${curve(x.c, x.at)}<p class="hint">${x.n} тоглолт. Хэвтээ тэнхлэг: нүүдлийн дугаар.</p></section>${x.err.length ? `<section class="panel"><h2>Хамгийн их давтагдсан алдаа</h2><ul class="co-list co-err">${x.err.map((e, i) => `<li><button data-e="${i}"${i ? '' : ' class="on"'}><b>${esc(e.hisS)}</b> биш, <b>${esc(e.okS)}</b><small>${e.k} удаа, дунджаар ${sign(-e.loss)} хүү${e.sc != null ? `, ${e.sc}% оноо` : ''}</small></button></li>`).join('')}</ul></section>` : '<section class="panel"><p>Давтагдсан том алдаа алга.</p></section>'}</div></div>`);
     const show = i => { gen++; const e = x.err[i]; $('#pl').innerHTML = ''; const h = document.createElement('div'); $('#pl').append(h); player(h, { mv: e.mv, san: e.san, flip: x.s === 'b', at: e.mv.length, say: { [e.mv.length - 1]: `Зөв нь ${e.okS}. Улаан сум: чиний ${e.hisS}.` } }); const f = $('.cb', h); if (f) arrows(f, e, x.s === 'b'); };
     $$('[data-e]').forEach(b => b.onclick = () => { $$('[data-e]').forEach(o => o.classList.toggle('on', o === b)); show(+b.dataset.e); }); if (x.err.length) show(0); return;
   }
   const row = s => `<a class="panel co-slip" href="#/coach/slip/${s.id}"><div><h3>${esc(s.t)}</h3><p>${esc(s.sum)}</p><small>${s.n} тоглолт, ${s.sc}% оноо</small></div>${curve(s.c, s.at)}</a>`;
-  page('slip', `<h1>Аль нүүдлээс давуугаа алддаг вэ</h1><p class="co-lead">${esc(D.slipNote)}</p><h2>Хараар</h2>${D.slips.filter(s => s.s === 'b').map(row).join('')}<h2>Цагаанаар</h2>${D.slips.filter(s => s.s === 'w').map(row).join('')}`);
+  const pts = (h, L, c = '') => L && L.length ? `<h3>${h}</h3><ul class="co-pts ${c}">${L.map(p => `<li><b>${esc(p[0])}</b> ${esc(p[1])}</li>`).join('')}</ul>` : '';
+  const table = t => `<div class="co-tw"><table class="co-t"><thead><tr>${t.h.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.r.map(q => `<tr>${q.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.n ? `<p class="hint">${esc(t.n)}</p>` : ''}`;
+  const rep = D.rep ? `<h1>Шинжилгээ</h1><p class="co-lead">${esc(D.rep.lead)}</p><p><button class="btn" id="tofam">Гараа бүрийн шинжилгээ рүү</button></p><section class="panel"><h2>Юу сайжирсан бэ</h2>${table(D.rep.trend)}</section>${D.rep.phases.map(f => `<section class="panel co-ph"><h2>${esc(f.t)}</h2><p>${esc(f.d)}</p>${pts('Гол алдаа', f.bad)}${pts('Давуугаа яаж алддаг', f.lost)}${pts('Ололт', f.good)}</section>`).join('')}${D.rep.more.map(f => `<section class="panel"><h2>${esc(f.t)}</h2>${f.table ? table(f.table) : ''}${pts('', f.pts).replace('<h3></h3>', '')}</section>`).join('')}` : '';
+  page('slip', `${rep}<h${rep ? 2 : 1} id="fam">Аль нүүдлээс давуугаа алддаг вэ</h${rep ? 2 : 1}><p class="co-lead">${esc(D.slipNote)}</p><h2>Хараар</h2>${D.slips.filter(s => s.s === 'b').map(row).join('')}<h2>Цагаанаар</h2>${D.slips.filter(s => s.s === 'w').map(row).join('')}`);
+  if (rep) $('#tofam').onclick = () => $('#fam').scrollIntoView({ block: 'start' });
 }
 // Тоглуулагчийн самбар дээр хоёр сум: улаан нь нүүсэн, шар нь зөв
 function arrows(cb, e, flip) {
@@ -271,16 +322,16 @@ function viewWatch() {
   const G = Object.entries(st.all()).filter(([k]) => k.startsWith('G-')).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 20).map(x => x[1]), pc = f => G.length ? Math.round(G.filter(g => g[f]).length / G.length * 100) : 0;
   page('watch', `<h1>Анхаарах зүйлс</h1>
     <section class="panel"><h2>3 дүрэм</h2><ol class="co-rules">${D.rules.map(r => `<li><b>${esc(r[0])}</b> ${esc(r[1])}</li>`).join('')}</ol></section>
-    <section class="panel"><h2>Тоглолтын дараа</h2><p>Мөрдсөн дүрмээ сонгоод хадгал.</p><div class="co-chk">${D.rules.map((r, i) => `<label class="co-ck"><input type="checkbox" data-r="${'abc'[i]}"> ${esc(r[0])}</label>`).join('')}</div><button class="btn pri" id="sv">Тоглолтоо хадгалах</button>
-      ${G.length ? `<p>Сүүлийн ${G.length} тоглолтод: ${D.rules.map((r, i) => `${i + 1}-р дүрэм ${pc('r' + 'abc'[i])}%`).join(', ')}.</p>` : ''}</section>
+    <section class="panel"><h2>Тоглолтын дараа</h2><p>Мөрдсөн дүрмээ сонгоод хадгал.</p><div class="co-chk">${D.rules.map((r, i) => `<label class="co-ck"><input type="checkbox" data-r="${'abc'[i]}"> ${esc(r[0])}</label>`).join('')}</div>${D.log ? D.log.map(f => `<fieldset class="co-pick"><legend>${esc(f.t)}</legend>${f.o.map((o, i) => `<label><input type="radio" name="${f.k}" value="${i + 1}"><span>${esc(o)}</span></label>`).join('')}</fieldset>`).join('') : ''}<button class="btn pri" id="sv">Тоглолтоо хадгалах</button>
+      ${G.length ? `<p>Сүүлийн ${G.length} тоглолтод: ${D.rules.map((r, i) => `${i + 1}-р дүрэм ${pc('r' + 'abc'[i])}%`).join(', ')}.</p>${(D.log || []).map(f => { const T = f.o.map((o, i) => [o, G.filter(g => g[f.k] === i + 1).length]).filter(q => q[1]).sort((a, b) => b[1] - a[1]); return T.length ? `<p><b>${esc(f.t)}</b> ${T.map(q => `${esc(q[0])}: ${q[1]}`).join(', ')}</p>` : ''; }).join('')}` : ''}</section>
     ${D.watch.map(w => `<section class="panel"><h2>${esc(w.t)}</h2><ul class="co-pts">${w.pts.map(p => `<li><b>${esc(p[0])}</b> ${esc(p[1])}</li>`).join('')}</ul></section>`).join('')}
     <section class="panel"><h2>100 тоглолт тутам хэмжих</h2><div class="co-tw"><table class="co-t"><thead><tr><th>Үзүүлэлт</th><th>Одоо</th><th>Зорилт</th></tr></thead><tbody>${D.stats.map(s => `<tr>${s.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`);
-  $('#sv').onclick = () => { const o = {}; $$('[data-r]').forEach(c => { o['r' + c.dataset.r] = c.checked ? 1 : 0; }); st.set('G-' + Date.now(), o); viewWatch(); };
+  $('#sv').onclick = () => { const o = {}; $$('[data-r]').forEach(c => { o['r' + c.dataset.r] = c.checked ? 1 : 0; }); (D.log || []).forEach(f => { const c = $(`[name="${f.k}"]:checked`); if (c) o[f.k] = +c.value; }); st.set('G-' + Date.now(), o); viewWatch(); };
 }
 
 function route(parts) {
   gen++; keys = null; Q = null; const [a = '', b, c] = parts;
-  ({ '': viewToday, ten: D.ten ? viewTen : viewToday, open: viewOpen, slip: viewSlip, pos: viewPos, learn: viewLearn, watch: viewWatch }[a] || viewToday)(b, c);
+  ({ '': viewToday, month: D.month ? viewMonth : viewToday, ten: D.ten ? viewTen : viewToday, open: viewOpen, slip: viewSlip, pos: viewPos, learn: viewLearn, watch: viewWatch }[a] || viewToday)(b, c);
 }
 window.CoachUI = {
   stop() { gen++; keys = null; },
