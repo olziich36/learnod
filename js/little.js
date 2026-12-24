@@ -199,6 +199,7 @@ function map(app, st) {
     <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<a class="lt-go lt-cont" href="#/little/max" aria-label="Дуусдаггүй сорил"><b>▶</b> 🎢</a>'}</div></div>
     ${st.rank ? st.rank() : ''}
     ${st.chess ? st.chess() : ''}
+    ${st.talk ? st.talk() : ''}
     ${st.fun ? st.fun() : ''}
     ${maxCard(st)}
     <div class="lt-tabs">${has.map(w => { const L = days.filter(d => worldOf(d) === w); return `<button data-w="${w.id}" aria-pressed="${w === W}"><span>${w.icon}</span><b>${w.title}</b><small>${doneIn(L)}/${L.length}</small>${w.id === 'pro' && !L.some(d => d.items.some(it => (st.get(it.id) || {}).ok)) ? '<em aria-hidden="true">✨</em>' : ''}</button>`; }).join('')}</div>
