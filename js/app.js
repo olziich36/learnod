@@ -208,7 +208,7 @@ function summarize(b) {
   const full = Array.isArray(b.days);
   if (full) { count = 0; maxStars = 0; }
   if (full) b.days.forEach(d => (d.items || []).forEach(it => { if (it.pr) { count++; maxStars += it.pr.stars || 1; } }));
-  return { id: b.id, title: b.title, sub: b.sub || '', icon: b.icon || '📘', file: null, color: b.color || '#1d4fc2', group: b.group || 'Нэмэлт', after: b.after || null, count, maxStars, unit: b.unit || 'өдөр', days: full ? b.days.length : (b.days || 0), order: b.order || 100 };
+  return { id: b.id, title: b.title, sub: b.sub || '', icon: b.icon || '📘', file: null, color: b.color || '#1d4fc2', group: b.group || 'Нэмэлт', after: b.after || null, count, maxStars, unit: b.unit || 'өдөр', days: full ? b.days.length : (b.days || 0), order: b.order || 100, ...(b.play === 'coach' ? { play: 'coach' } : {}) };
 }
 
 /* ---------------- Хамгаалалттай зураг: нэвтэрсэн хүүхэд, эцэг эхэд л ирнэ ---------------- */
@@ -556,6 +556,7 @@ async function route() {
     if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
     if (parts[0] !== 'talk') window.TalkUI?.stop();
+    if (parts[0] !== 'coach') window.CoachUI?.stop();
     window.Fun?.stop(); window.DTest?.view.leave(); window.WordsUI?.stop();
     Install.sync(!!(Session.get() || Admin.token));
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
@@ -568,6 +569,7 @@ async function route() {
     if (parts[0] === 'family') return await viewFamily();
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'talk') return await viewTalk(parts.slice(1));
+    if (parts[0] === 'coach') return await viewCoach(parts.slice(1));
     if (parts[0] === 'fun') return await viewFun(parts.slice(1));
     if (WORDS[parts[0]]) return await viewWords(parts[0], parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
@@ -587,9 +589,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|talk|quest|eq|words|easy|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|coach|talk|quest|eq|words|easy|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/(little|chess|talk|quest|eq|words|easy|fun)\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess|coach|talk|quest|eq|words|easy|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Install.sync(false); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -716,6 +718,17 @@ async function viewTalk(parts) {
     board: async () => { await Prog.flush(); return API.talkBoard(Session.get()?.token); },
     set(k, v) { const before = myTotal(); Prog.set(TALK, k, v); giftToast(before); }
   });
+}
+
+/* ---------------- Хувийн шатрын сургалт: js/coach.js. Агуулга нь баазын «coach» төрлийн дэвтэрт, зөвхөн оноосон бүртгэлд. Одгүй, хязгаарт орохгүй ---------------- */
+const coachBook = () => Data.catalog.find(b => b.play === 'coach' && (Prog.kid?.books || []).includes(b.id));
+const coachBtn = () => coachBook() ? homeBar('blu', '#/coach', '<img src="img/chess/wN.svg?2" width="44" height="44" alt="">', '<b>Миний шатар</b><small>Хувийн бэлтгэл</small>', 'Нээх ▶') : '';
+async function viewCoach(parts) {
+  const b = coachBook(), hash = location.hash; if (!b) { location.replace('#/'); return; }
+  if (!window.CoachUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await Promise.all([need('link', { rel: 'stylesheet', href: 'css/chess.css' }), need('link', { rel: 'stylesheet', href: 'css/coach.css' }), need('script', { src: 'js/chess.js' }), need('script', { src: 'js/coach.js' })]);
+  if (location.hash !== hash) return;
+  await window.CoachUI.view(app, parts, { load: () => Data.book(b.id), top: topBar('<a class="pill" href="#/">Нүүр</a>'), day: () => ubDay(now()), get: k => Prog.get(b.id, k), set: (k, v) => Prog.set(b.id, k, v), all: () => Prog.data[b.id] || {} });
 }
 
 /* ---------------- Зугааны булан: js/fun.js, css/fun.css. Анх нээхэд л ачаална ---------------- */
@@ -978,7 +991,7 @@ function viewHome() {
   const kid = Prog.kid, books = kidBooks(), total = myTotal(), streak = streakOf(Prog.data);
   const rewards = (kid.rewards || []).slice().sort((a, b) => a.stars - b.stars);
   const nextR = rewards.find(r => total < r.stars);
-  const groups = []; books.forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
+  const groups = []; books.filter(b => b.play !== 'coach').forEach(b => { let g = groups.find(x => x.name === (b.group || '')); if (!g) groups.push(g = { name: b.group || '', list: [] }); g.list.push(b); });
   // Анги дарааллаараа: оньсого, шатар эхэнд, 3–4, 5–6, 7–8, дараа нь ангигүй бүлэг (IQ)
   const rankG = g => +(/(\d+)[^(]*анги\)/.exec(g.name) || [])[1] || (g.list[0].order < 1 ? 0 : 99); groups.sort((a, b) => rankG(a) - rankG(b));
   app.innerHTML = topBar(`<span class="sync" id="sync"></span>${kid.role === 'admin' ? '<a class="pill" href="#/parent">⚙️ Админ</a>' : ''}<button class="pill" id="cpin" title="Нууц үг солих" aria-label="Нууц үг солих">🔑 Нууц үг</button><button class="pill" id="out">Гарах</button>`) +
@@ -994,6 +1007,7 @@ function viewHome() {
     ${eqBtn()}
     ${wordsBtn('easy')}
     ${wordsBtn('words')}
+    ${coachBtn()}
     ${chessBtn()}
     ${talkBtn()}
     ${FunDay.btn()}
