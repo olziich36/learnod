@@ -80,6 +80,7 @@ const Cloud = {
   load: t => rpc('progress_load', { p_token: t }),
   save: (t, rows) => rpc('progress_save', { p_token: t, p_rows: rows }),
   leaderboard: t => rpc('leaderboard', { p_token: t }),
+  easyBoard: t => rpc('easy_board', { p_token: t }),
   talkBoard: t => rpc('talk_board', { p_token: t }),
   customBooks: () => rpc('books_custom'),
   bookGet: (t, id) => rpc('book_get', { p_token: t, p_id: id }),
@@ -125,6 +126,7 @@ const Local = {
     const d = this.db(), me = t && t.startsWith('L:') ? t.slice(2) : null, wk = Date.now() - 7 * 864e5;
     return d.kids.filter(k => k.active !== false && k.in_race !== false).map(k => { let stars = this.pub(k).bonus, week = 0, solved = 0; const p = d.prog[k.id] || {}; for (const key in p) { const x = p[key]; if (x.ok) { solved++; stars += x.e || 0; if (x.ok >= wk) week += x.e || 0; } } return { id: k.id, name: k.name, me: k.id === me, stars, week, solved }; }).sort((a, b) => b.stars - a.stars);
   },
+  async easyBoard(t) { const d = this.db(); return d.kids.filter(k => k.active !== false && k.in_race !== false).map(k => ({ name: k.name, me: 'L:' + k.id === t, n: Object.entries(d.prog[k.id] || {}).filter(([i, x]) => i.startsWith('easy300|') && x.ok).length })); },
   async talkBoard(t) { const d = this.db(); return d.kids.filter(k => k.active !== false && k.in_race !== false).map(k => { const L = Object.entries(d.prog[k.id] || {}).filter(([i, x]) => i.startsWith('talk100|') && x.ok).map(x => x[0]), b = L.filter(i => i.endsWith('-b')).length; return { name: k.name, me: 'L:' + k.id === t, n: L.length - b, b }; }).filter(x => x.n); },
   async customBooks() { return this.db().books; },
   async bookGet(t, id) { return this.db().books.find(b => b.id === id) || null; },
@@ -556,14 +558,14 @@ async function route() {
     if (parts[0] === 'app' && !Session.get() && Admin.token) { window.Little?.stop(); return await viewInstall(); }
     const s = Session.get(), little = parts[0] === 'little' && !(Install.inApp && !Session.get());
     if (!little) window.Little?.stop();
-    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : parts[0] === 'words' && Admin.token ? await viewWords(parts.slice(1)) : await viewLogin();
+    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : WORDS[parts[0]] && Admin.token ? await viewWords(parts[0], parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
     if (parts[0] === 'family') return await viewFamily();
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'talk') return await viewTalk(parts.slice(1));
     if (parts[0] === 'fun') return await viewFun(parts.slice(1));
-    if (parts[0] === 'words') return await viewWords(parts.slice(1));
+    if (WORDS[parts[0]]) return await viewWords(parts[0], parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
     if (parts[0] === 'find') return await viewFind();
@@ -581,9 +583,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|talk|quest|eq|words|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|talk|quest|eq|words|easy|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/(little|chess|talk|quest|eq|words|fun)\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess|talk|quest|eq|words|easy|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Install.sync(false); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -596,7 +598,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|talk|quest|eq|words|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|talk|quest|eq|words|easy|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -619,7 +621,7 @@ const Fresh = {
       this.ready = true; await this.apply();
     } catch (e) { /* интернэтгүй: дараа дахин шалгана */ }
   },
-  files: cat => ['data/catalog.json', 'js/fun.js', 'css/fun.css', 'js/test.js', 'css/test.css', ...DayTest.BOOKS.map(b => `data/test/${b}.json`), ...cat.flatMap(b => [b.file, b.help && `data/help/${b.id}.json`, ...(b.play ? [`js/${b.play}.js`, `css/${b.play}.css`] : [])]).filter(Boolean)]
+  files: cat => [...new Set(['data/catalog.json', 'js/fun.js', 'css/fun.css', 'js/test.js', 'css/test.css', ...DayTest.BOOKS.map(b => `data/test/${b}.json`), ...cat.flatMap(b => [b.file, b.help && `data/help/${b.id}.json`, ...(b.play ? [`js/${b.ui || b.play}.js`, `css/${b.ui || b.play}.css`] : [])]).filter(Boolean)])]
 };
 window.addEventListener('hashchange', () => Fresh.check());
 document.addEventListener('visibilitychange', () => Fresh.check());
@@ -670,7 +672,7 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, talk: () => talkOpen() ? `<a class="lt-chess lt-talk" href="#/talk" aria-label="Англиар ярья"><span aria-hidden="true">💬</span><b>Англи</b><small>${talkN()}/100</small></a>` : '', fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
+    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, talk: () => talkOpen() ? `<a class="lt-chess lt-talk" href="#/talk" aria-label="Англиар ярья"><span aria-hidden="true">💬</span><b>Англи</b><small>${talkN()}/100</small></a>` : '', easy: () => { const b = Data.meta('easy300'); return b ? `<a class="lt-chess lt-easy" href="#/easy" aria-label="${esc(b.title)}"><span aria-hidden="true">🐣</span><b>300 үг</b><small>${Prog.bookSolved(b.id)}/${b.count}</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
   });
   if (!parts.length && Prog.synced) rankParty();
 }
@@ -796,22 +798,27 @@ async function viewQuest(base, parts) {
 }
 
 /* ---------------- Хадаас үг: js/words.js, css/words.css. Анх нээхэд л ачаална ---------------- */
-const wordsBtn = () => { const b = kidBooks().find(x => x.play === 'words'); return b ? homeBar('org', '#/words', '🔨', `<b>${esc(b.title)}</b><small>${Prog.bookSolved(b.id)} / ${b.count} англи үг</small>`, 'Цээжлэх ▶') : ''; };
+const WORDS = { // зам: ном, гарчгийн доорх мөр, заавар дахь жишээ
+  words: { id: 'words', lead: 'Зураг, түүхээр англи үг цээжилнэ. Үг бүр 0,5 ⭐', tip: ['Жишээ нь hazard → «хазаад».', 'нохой хазаад авна, аюул!'] },
+  easy: { id: 'easy300', race: true, lead: 'Өдөр тутмын хялбар үгс. Эхний 100 үг 1 ⭐, дараагийн 200 үг 2 ⭐', tip: ['Жишээ нь door → «дор».', 'түлхүүр хаалганы дор байна!'] }
+};
+const wordsBtn = play => { const b = kidBooks().find(x => x.play === play); return b ? homeBar(play === 'easy' ? 'grn' : 'org', '#/' + play, b.icon, `<b>${esc(b.title)}</b><small>${Prog.bookSolved(b.id)} / ${b.count} англи үг</small>`, 'Цээжлэх ▶') : ''; };
 const wordsTmp = {};
-// Checkpoint English оноосон хүүхдэд нээгдэнэ ("with"). Админ туршиж үзнэ: од, явц хадгалагдахгүй.
-async function viewWords(parts) {
-  const id = 'words', kid = Session.get() && Prog.kid, mine = !!kid && hasBook(kid, Data.meta(id)), hash = location.hash;
+// words: Checkpoint English оноосон хүүхдэд ("with"), easy: бүгдэд ("all"). Админ туршиж үзнэ: од, явц хадгалагдахгүй.
+async function viewWords(play, parts) {
+  const { id, race, ...txt } = WORDS[play], meta = Data.meta(id), kid = Session.get() && Prog.kid, mine = !!kid && kidBooks().some(b => b.id === id), hash = location.hash;
   if (!mine && !Admin.token) { location.hash = '#/'; return; }
   document.documentElement.style.setProperty('--band', '#7c2d12');
   if (!window.WordsUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
   await Promise.all([need('link', { rel: 'stylesheet', href: 'css/words.css' }), need('script', { src: 'js/words.js' })]);
   if (location.hash !== hash) return;
   await window.WordsUI.view(app, parts, {
-    may: () => true, ...(mine ? rules(id) : {}), home: mine ? '#/' : '#/parent/bank', load: () => Data.book(id), now, fmt: fmtS, sayBtn: Say.btn, voice: () => Say.on && !!Say.voice(),
+    may: () => true, ...(mine ? rules(id) : {}), home: !mine ? '#/parent/bank' : littleOnly() ? '#/little' : '#/', load: () => Data.book(id), now, base: '#/' + play, icon: meta.icon, title: meta.title, ...txt, name: mine ? kid.name : '',
+    ...(race && mine ? { board: async () => { await Prog.flush(); return API.easyBoard(Session.get()?.token); } } : {}), fmt: fmtS, sayBtn: Say.btn, voice: () => Say.on && !!Say.voice(),
     // Өөрөө дуудах үед хоолойгүй төхөөрөмжид мэдэгдэл гаргахгүй
     say(t) { if (!Say.on || !Say.voice()) return; const b = document.createElement('button'); b.dataset.say = t; Say.play(b); },
-    get: k => mine ? Prog.get(id, k) : wordsTmp[k],
-    set(k, v) { if (!mine) { wordsTmp[k] = v; return; } const before = myTotal(); Prog.set(id, k, v); giftToast(before); },
+    get: k => mine ? Prog.get(id, k) : wordsTmp[id + k],
+    set(k, v) { if (!mine) { wordsTmp[id + k] = v; return; } const before = myTotal(); Prog.set(id, k, v); giftToast(before); },
     party: () => { if (mine) rankParty(); }
   });
 }
@@ -980,7 +987,8 @@ function viewHome() {
     ${Install.btn()}
     ${DayTest.btn()}
     ${eqBtn()}
-    ${wordsBtn()}
+    ${wordsBtn('easy')}
+    ${wordsBtn('words')}
     ${chessBtn()}
     ${talkBtn()}
     ${FunDay.btn()}

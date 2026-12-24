@@ -34,6 +34,24 @@
   "order": 0.5
  },
  {
+  "id": "easy300",
+  "file": "data/easy.json",
+  "color": "#15803d",
+  "unit": "хичээл",
+  "days": 30,
+  "count": 300,
+  "maxStars": 500,
+  "title": "Хялбар 300 үг",
+  "after": null,
+  "play": "easy",
+  "ui": "words",
+  "all": true,
+  "icon": "🐣",
+  "sub": "Бүх хүнд · өдөр тутмын англи үг · зураг, хадаас үгээр",
+  "group": "🔤 Англи үг",
+  "order": 0.55
+ },
+ {
   "id": "words",
   "file": "data/words.json",
   "color": "#b45309",
