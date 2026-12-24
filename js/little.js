@@ -199,6 +199,7 @@ function map(app, st) {
     <div class="lt-hero">${leo()}<div><p class="lt-hi">Сайн уу${st.name ? ', ' + esc(st.name) : ''}!</p>${cur ? `<a class="lt-go lt-cont" href="#/little/${cur.n}" aria-label="Үргэлжлүүлэх: ${esc(cur.title)}"><b>▶</b> ${cur.sticker}</a>` : '<a class="lt-go lt-cont" href="#/little/max" aria-label="Дуусдаггүй сорил"><b>▶</b> 🎢</a>'}</div></div>
     ${st.rank ? st.rank() : ''}
     ${st.chess ? st.chess() : ''}
+    ${st.easy ? st.easy() : ''}
     ${st.talk ? st.talk() : ''}
     ${st.fun ? st.fun() : ''}
     ${maxCard(st)}

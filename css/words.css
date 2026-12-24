@@ -37,3 +37,6 @@
 .w-opts .ok{border-color:var(--teal);background:var(--teall)}.w-opts .no{border-color:var(--coral);background:var(--corall)}
 .w-msg{min-height:34px;padding-top:10px;scroll-margin-top:10px}.w-msg .yes{color:var(--teal);font-size:19px}.w-again{border-top:2px solid var(--skyl);margin-top:10px;padding-top:14px}
 .w-big{font-size:44px;font-weight:900}.w-end ul{list-style:none;margin:14px 0;padding:0;text-align:left;display:grid;gap:8px}
+.w-race{background:var(--card);border-radius:18px;margin:16px 0 0;padding:14px 16px}.w-race h2{margin:0 0 8px;font-size:20px}.w-race ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.w-race li{display:grid;grid-template-columns:24px minmax(70px,110px) 1fr auto;align-items:center;gap:8px;padding:5px 8px;border-radius:12px}.w-race li.me{background:var(--sunl)}
+.w-race .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.w-race .tr{height:12px;border-radius:99px;background:var(--skyl);overflow:hidden}.w-race .tr i{display:block;height:100%;border-radius:99px;background:#15803d}.w-race small{font-weight:800;white-space:nowrap}

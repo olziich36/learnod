@@ -149,4 +149,5 @@
 .lt-tank{display:grid;grid-template-columns:repeat(var(--c),auto)}.lt-tank:has(:nth-child(11)) i{height:20px}
 /* Шатар руу орох товч */
 .lt-chess{display:flex;align-items:center;gap:14px;background:linear-gradient(120deg,#3d5a96,#7d9fd6);color:#fff;border-radius:28px;padding:8px 20px 10px 14px;margin:0 0 16px;text-decoration:none;box-shadow:0 5px 0 #2b4275}.lt-chess img{width:64px;height:64px;flex:none}.lt-chess b{font-size:24px;flex:1;color:inherit}.lt-chess small{font-size:16px;font-weight:900}
+.lt-easy{background:linear-gradient(120deg,#1b7346,#2fae66);box-shadow:0 5px 0 #125433}.lt-easy span{font-size:50px;line-height:64px;width:64px;text-align:center;flex:none}
 .lt-talk{background:linear-gradient(120deg,#0f766e,#2fa58f);box-shadow:0 5px 0 #0a4f4a}.lt-talk span{font-size:50px;line-height:64px;width:64px;text-align:center;flex:none}
