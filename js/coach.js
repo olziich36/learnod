@@ -1,7 +1,7 @@
 /* Хувийн шатрын сургалт (#/coach). Агуулга нь энд биш, баазын «coach» төрлийн дэвтэрт (days[0].data) байна: сервер зөвхөн тэр дэвтэр оноосон бүртгэлд өгнө.
    Од, өдрийн хязгаар, уралдаанд ордоггүй: явцын бичлэгт ok, w, h, v, e талбарыг хэзээ ч бүү ашигла (app.js-ийн began, leaderboard тэднийг тоолдог).
-   Явц: "L-<хувилбар>", "P-<байрлал>" {lv: давталтын шат, due: дараагийн өдөр, cnt, bad}; "D-<өдөр>" {ln, ps, sec}; "G-<цаг>" {ra, rb, rc, res}; "plan" {from}
-   data: { rules, stats, plan, lines, pos, cats, slips, learn, watch } — бүтцийг README-ээс үз.
+   Явц: "L-<хувилбар>", "X-<хувилбар>" (үргэлжлэл), "T-<урхи>", "P-<байрлал>" {lv: давталтын шат, due: дараагийн өдөр, cnt, bad}; "D-<өдөр>" {ln, ps, sec}; "G-<цаг>" {ra, rb, rc, res}; "plan" {from}
+   data: { rules, stats, plan, ten, traps, lines, pos, cats, slips, learn, watch } — бүтцийг README-ээс үз.
    window.CoachUI.view(app, parts, store) — store: { load, get, set, all, day, top } */
 (() => {
 'use strict';
@@ -12,7 +12,11 @@ let D = null, st = null, app = null, gen = 0, Q = null, keys = null;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const R = () => window.ChessUI.rules, snd = () => window.ChessUI.snd;
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
-const line = id => D.lines.find(x => x.id === id), pos = id => D.pos.find(x => x.id === id);
+const line = id => D.lines.find(x => x.id === id), pos = id => D.pos.find(x => x.id === id), trap = id => (D.traps || []).find(x => x.id === id);
+// Үргэлжлэл (15-р нүүдэл хүртэл): эхний хэсэг нь өөрөө тоглогдож, шинэ нүүдлүүдээс асууна
+const extOf = x => ({ ...x, t: x.t + ': 15-р нүүдэл хүртэл', mv: [...x.mv, ...x.ext], san: [...x.san, ...x.extS], from: x.mv.length });
+const num = x => +/\d+$/.exec(x.id)[0];
+const EXT_LV = 2; // хувилбараа хоёр удаа алдаагүй санасны дараа үргэлжлэл нь нээгдэнэ
 const rec = k => st.get(k) || {};
 const known = k => rec(k).due != null, isDue = k => known(k) && rec(k).due <= st.day();
 const week = () => { const f = rec('plan').from; return f == null ? 1 : Math.min(8, Math.floor((st.day() - f) / 7) + 1); };
@@ -25,22 +29,25 @@ const val = n => Math.abs(n) >= 15 ? (n > 0 ? 'хожилтой' : 'хожигд
 function grade(k, clean) {
   const r = rec(k), lv = clean ? Math.min(STEP.length, (r.lv || 0) + 1) : 0;
   st.set(k, { lv, due: st.day() + (clean ? STEP[lv - 1] : 1), cnt: (r.cnt || 0) + 1, bad: (r.bad || 0) + (clean ? 0 : 1) });
-  const d = 'D-' + st.day(), x = rec(d), f = k[0] === 'L' ? 'ln' : 'ps'; st.set(d, { ...x, [f]: (x[f] || 0) + 1 });
+  const d = 'D-' + st.day(), x = rec(d), f = k[0] === 'P' ? 'ps' : 'ln'; st.set(d, { ...x, [f]: (x[f] || 0) + 1 });
 }
 function today() {
-  const wk = week(), did = rec('D-' + st.day()), due = [...D.lines.map(x => 'L-' + x.id), ...D.pos.map(x => 'P-' + x.id)].filter(isDue);
+  const wk = week(), did = rec('D-' + st.day()), due = [...D.lines.flatMap(x => x.ext ? ['L-' + x.id, 'X-' + x.id] : ['L-' + x.id]), ...(D.traps || []).map(x => 'T-' + x.id), ...D.pos.map(x => 'P-' + x.id)].filter(isDue);
   const focus = D.plan.find(p => p.wk.includes(wk)) || D.plan[0];
   // Шинэ хувилбар: энэ долоо хоногийнх эхэнд, дараа нь өмнөх долоо хоногоос үлдсэн
   const nl = D.lines.filter(x => !x.alt && x.w <= wk && !known('L-' + x.id)).sort((a, b) => b.w - a.w).slice(0, Math.max(0, NEW_LINES - (did.nl || 0))).map(x => 'L-' + x.id);
-  const np = D.pos.filter(x => !known('P-' + x.id)).sort((a, b) => focus.cats.includes(b.c) - focus.cats.includes(a.c) || +a.id.slice(2) - +b.id.slice(2)).slice(0, Math.max(0, NEW_POS - (did.np || 0))).map(x => 'P-' + x.id);
-  return { wk, focus, due, nl, np, all: [...due, ...nl, ...np] };
+  const np = D.pos.filter(x => !known('P-' + x.id)).sort((a, b) => focus.cats.includes(b.c) - focus.cats.includes(a.c) || num(a) - num(b)).slice(0, Math.max(0, NEW_POS - (did.np || 0))).map(x => 'P-' + x.id);
+  // Өдөрт нэг урхи (гарааг нь үзэж эхэлсэн байвал), нэг үргэлжлэл (хувилбар нь тогтсон бол)
+  const nt = did.nt ? [] : (D.traps || []).filter(x => !known('T-' + x.id) && x.ln.some(l => known('L-' + l))).slice(0, 1).map(x => 'T-' + x.id);
+  const nx = did.nx ? [] : D.lines.filter(x => x.ext && !known('X-' + x.id) && (rec('L-' + x.id).lv || 0) >= EXT_LV).slice(0, 1).map(x => 'X-' + x.id);
+  return { wk, focus, due, nl, nt, nx, np, all: [...due, ...nl, ...nt, ...nx, ...np] };
 }
 
 /* ---------------- Хуудасны хүрээ ---------------- */
-const TABS = [['', '☀️', 'Өнөөдөр'], ['open', '♟️', 'Гараа'], ['slip', '📉', 'Хаана алддаг'], ['pos', '🎯', 'Дасгал'], ['learn', '📖', 'Сурах'], ['watch', '⚠️', 'Анхаарах']];
+const TABS = [['', '☀️', 'Өнөөдөр'], ['ten', '🔟', '10 гараа'], ['open', '♟️', 'Гараа'], ['slip', '📉', 'Хаана алддаг'], ['pos', '🎯', 'Дасгал'], ['learn', '📖', 'Сурах'], ['watch', '⚠️', 'Анхаарах']];
 function page(tab, html) {
   document.documentElement.style.setProperty('--band', '#1f3b57');
-  app.innerHTML = st.top + `<div class="co"><nav class="co-tabs" aria-label="Хэсгүүд">${TABS.map(([k, i, t]) => `<a href="#/coach${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${t}</a>`).join('')}</nav><main class="wrap co-main">${html}</main></div>`;
+  app.innerHTML = st.top + `<div class="co"><nav class="co-tabs" aria-label="Хэсгүүд">${TABS.filter(t => t[0] !== 'ten' || D.ten).map(([k, i, t]) => `<a href="#/coach${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}><span aria-hidden="true">${i}</span>${t}</a>`).join('')}</nav><main class="wrap co-main">${html}</main></div>`;
   const nav = $('.co-tabs'), cur = $('[aria-current]', nav); if (cur) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2;
   scrollTo(0, 0);
 }
@@ -65,12 +72,12 @@ document.addEventListener('keydown', e => { if (keys && !e.target.closest('.cb,i
 /* ---------------- Өнөөдөр ---------------- */
 function viewToday() {
   const t = today(), n = t.all.length, did = rec('D-' + st.day()), L = D.lines.filter(x => !x.alt), ln = L.filter(x => known('L-' + x.id)).length, pn = D.pos.filter(x => known('P-' + x.id)).length;
-  const fresh = rec('plan').from == null, min = Math.max(1, Math.round(t.all.reduce((s, k) => s + (k[0] === 'L' ? 1.2 : 1), 0)));
+  const fresh = rec('plan').from == null, min = Math.max(1, Math.round(t.all.reduce((s, k) => s + (k[0] === 'P' ? 1 : 1.2), 0)));
   page('', `<h1>${n ? 'Өнөөдрийн бэлтгэл' : 'Өнөөдрийнх дууслаа'}</h1>
     <section class="panel co-hero"><p><b>${t.wk}-р долоо хоног.</b> ${esc(t.focus.o)}. ${esc(t.focus.d)}</p>
-      ${n ? `<p>${[t.due.length && `${t.due.length} давтлага`, t.nl.length && `${t.nl.length} шинэ хувилбар`, t.np.length && `${t.np.length} байрлал`].filter(Boolean).join(', ')}. Ойролцоогоор ${min} минут.</p><button class="btn pri co-big" id="go">${did.ln || did.ps ? 'Үргэлжлүүлэх' : fresh ? '8 долоо хоногийн бэлтгэлээ эхлэх' : 'Эхлэх'}</button>` : `<p>Маргааш давтлага гарна. Илүү хийх бол <a href="#/coach/pos">дасгалаас</a> сонго.</p>`}</section>
+      ${n ? `<p>${[t.due.length && `${t.due.length} давтлага`, t.nl.length && `${t.nl.length} шинэ хувилбар`, t.nt.length && '1 урхи', t.nx.length && '1 үргэлжлэл', t.np.length && `${t.np.length} байрлал`].filter(Boolean).join(', ')}. Ойролцоогоор ${min} минут.</p><button class="btn pri co-big" id="go">${did.ln || did.ps ? 'Үргэлжлүүлэх' : fresh ? '8 долоо хоногийн бэлтгэлээ эхлэх' : 'Эхлэх'}</button>` : `<p>Маргааш давтлага гарна. Илүү хийх бол <a href="#/coach/pos">дасгалаас</a> сонго.</p>`}</section>
     <section class="panel"><h2>Тоглохын өмнө: 3 дүрэм</h2><ol class="co-rules">${D.rules.map(r => `<li><b>${esc(r[0])}</b> ${esc(r[1])}</li>`).join('')}</ol></section>
-    <section class="panel"><h2>Ахиц</h2>${bar('Гарааны хувилбар', ln, L.length)}${bar('Өөрийн алдааны байрлал', pn, D.pos.length)}<p class="hint">Зөв хийсэн зүйл 1, 3, 7, 16, 35 хоногийн дараа дахин гарна. Алдвал маргааш гарна.</p></section>
+    <section class="panel"><h2>Ахиц</h2>${bar('Гарааны хувилбар', ln, L.length)}${D.traps ? bar('Урхи', D.traps.filter(x => known('T-' + x.id)).length, D.traps.length) : ''}${bar('Өөрийн алдааны байрлал', pn, D.pos.length)}<p class="hint">Зөв хийсэн зүйл 1, 3, 7, 16, 35 хоногийн дараа дахин гарна. Алдвал маргааш гарна.</p></section>
     <section class="panel"><h2>8 долоо хоног</h2><ol class="co-plan">${D.plan.map(p => `<li${p.wk.includes(t.wk) ? ' class="on"' : ''}><b>${p.wk[0]}–${p.wk[p.wk.length - 1]}</b><span>${esc(p.o)}<small>${esc(p.d)}</small></span></li>`).join('')}</ol></section>`);
   if (n) $('#go').onclick = () => { if (fresh) st.set('plan', { from: st.day() }); start(t.all, '#/coach'); };
 }
@@ -81,11 +88,12 @@ function start(L, back) { Q = { L: L.slice(), i: 0, back, ok: 0, bad: 0, again: 
 function step() {
   gen++; keys = null; const k = Q.L[Q.i];
   if (!k) return done();
-  if (k[0] === 'L') lineCard(line(k.slice(2)), k); else posCard(pos(k.slice(2)), k);
+  const id = k.slice(2);
+  if (k[0] === 'P') posCard(pos(id), k); else lineCard(k[0] === 'T' ? trap(id) : k[0] === 'X' ? extOf(line(id)) : line(id), k);
 }
 function next(k, clean) {
   const first = !Q.again.has(k), isNew = !known(k);
-  if (first) { grade(k, clean); if (isNew) { const d = 'D-' + st.day(), x = rec(d), f = k[0] === 'L' ? 'nl' : 'np'; st.set(d, { ...x, [f]: (x[f] || 0) + 1 }); } clean ? Q.ok++ : Q.bad++; }
+  if (first) { grade(k, clean); if (isNew) { const d = 'D-' + st.day(), x = rec(d), f = { L: 'nl', T: 'nt', X: 'nx' }[k[0]] || 'np'; st.set(d, { ...x, [f]: (x[f] || 0) + 1 }); } clean ? Q.ok++ : Q.bad++; }
   if (!clean && first && !Q.one) { Q.again.add(k); Q.L.push(k); } // алдсаныг энэ удаагийн төгсгөлд нэг дахина
 }
 function done() {
@@ -104,7 +112,7 @@ const sound = (p, m, n) => (R().inCheck(n) ? snd().check : p.b[m[1]] ? snd().tak
 
 // Гарааны хувилбар. Шинэ бол эхлээд сумтай (заах), дараа нь сумгүй нэг удаа. Давтлага шууд сумгүй.
 function lineCard(x, k, teach = !known(k) && !Q.again.has(k)) {
-  const ui = frame(teach ? 'Шинэ хувилбар: сумыг дага' : 'Санаж тогло', x.t, k), my = gen, me = x.s, flip = me === 'b';
+  const ui = frame((k[0] === 'T' ? 'Урхи' : 'Хувилбар') + (teach ? ': сумыг дага' : ': санаж тогло'), x.t, k), my = gen, me = x.s, flip = me === 'b';
   let p = R().parse(START), i = 0, miss = 0, wrongs = 0; const later = (f, ms) => setTimeout(() => my === gen && f(), ms);
   const mine = () => (i % 2 === 0) === (me === 'w');
   const B = window.ChessUI.Board(ui.bd, { flip, own: s => mine() && R().col(p.b[s]) === me, can: s => legalFrom(p, s), go });
@@ -126,7 +134,7 @@ function lineCard(x, k, teach = !known(k) && !Q.again.has(k)) {
   }
   function fin() {
     B.live = false; if (!teach) next(k, !wrongs);
-    say(`<b>${teach ? 'Одоо сумгүйгээр давт.' : wrongs ? `${wrongs} нүүдэл дээр алдлаа.` : 'Алдаагүй.'}</b><br><b>Цааш нь:</b> ${esc(x.plan)}`, wrongs ? 'no' : 'ok');
+    say(`<b>${teach ? 'Одоо сумгүйгээр давт.' : wrongs ? `${wrongs} нүүдэл дээр алдлаа.` : 'Алдаагүй.'}</b><br><b>${k[0] === 'T' ? 'Санаа' : 'Цааш нь'}:</b> ${esc(x.plan)}`, wrongs ? 'no' : 'ok');
     ui.ctl.innerHTML = `<button class="btn pri co-big" id="nx">${teach ? 'Сумгүй тоглох' : 'Дараагийнх'}</button>`; const b = $('#nx'); b.onclick = () => { if (teach) { gen++; lineCard(x, k, false); } else { Q.i++; step(); } }; b.focus({ preventScroll: true });
   }
   B.sync(p, true); turn();
@@ -185,12 +193,37 @@ const mark = k => !known(k) ? '<span class="co-st">Шинэ</span>' : isDue(k) ?
 function viewOpen(id) {
   const x = id && line(id);
   if (x) {
-    page('open', `<p><a href="#/coach/open">‹ Бүх гараа</a></p><h1>${esc(x.t)}</h1><div class="co-two"><div id="pl"></div><div><section class="panel"><h2>Цааш нь яаж тоглох вэ</h2><p>${esc(x.plan)}</p></section><button class="btn pri co-big" id="dr">Санаж тоглох</button></div></div>`);
-    player($('#pl'), { mv: x.mv, san: x.san, say: x.say, flip: x.s === 'b', at: 0, note: '› дарж нүүдлүүдийг үз.' }); $('#dr').onclick = () => start(['L-' + x.id], '#/coach/open/' + x.id); return;
+    page('open', `<p><a href="#/coach/open">‹ Бүх гараа</a></p><h1>${esc(x.t)}</h1><div class="co-two"><div id="pl"></div><div><section class="panel"><h2>Цааш нь яаж тоглох вэ</h2><p>${esc(x.plan)}</p></section><button class="btn pri co-big" id="dr">Санаж тоглох</button>${x.ext ? '<p><button class="btn" id="dx">15-р нүүдэл хүртэл тоглох</button></p>' : ''}</div></div>`);
+    if (x.ext) $('#dx').onclick = () => start(['X-' + x.id], '#/coach/open/' + x.id);
+    player($('#pl'), { mv: [...x.mv, ...(x.ext || [])], san: [...x.san, ...(x.extS || [])], say: x.say, flip: x.s === 'b', at: 0, note: '› дарж нүүдлүүдийг үз.' }); $('#dr').onclick = () => start(['L-' + x.id], '#/coach/open/' + x.id); return;
   }
   const sec = s => `<h2>${s === 'w' ? 'Цагаанаар' : 'Хараар'}</h2>${groups(s).map(g => { const L = D.lines.filter(x => x.s === s && x.g === g), i = D.gnote[g]; return `<section class="panel"><div class="co-gh"><h3>${esc(g)}</h3><button class="btn sm" data-g="${esc(g)}">Бүгдийг давтах</button></div>${i ? `<p>${esc(i)}</p>` : ''}<ul class="co-list">${L.map(x => `<li><a href="#/coach/open/${x.id}">${esc(x.t)}</a>${mark('L-' + x.id)}</li>`).join('')}</ul></section>`; }).join('')}`;
   page('open', `<h1>Гараа</h1><p class="co-lead">${D.lines.length} хувилбар. Нүүдэл бүрийг Stockfish-ээр шалгасан.${D.openNote ? ' ' + esc(D.openNote) : ''}</p>${sec('w')}${sec('b')}`);
   $$('[data-g]').forEach(b => b.onclick = () => start(D.lines.filter(x => x.g === b.dataset.g).map(x => 'L-' + x.id), '#/coach/open'));
+}
+
+/* ---------------- 10 гараа: нэг гарааны бүх зүйл нэг хуудсанд ---------------- */
+function viewTen(id, tid) {
+  const x = id && D.ten.find(t => t.id === id), T = x ? D.traps.filter(t => t.o === x.id) : [], tr = tid && T.find(t => t.id === tid);
+  if (tr) {
+    page('ten', `<p><a href="#/coach/ten/${x.id}">‹ ${esc(x.t)}</a></p><h1>${esc(tr.t)}</h1><p class="co-lead">${esc(tr.plan)}</p>${tr.bad ? '<div class="co-ctl" role="group" aria-label="Хувилбар"><button class="btn pri" data-w="0">Зөв тоглолт</button><button class="btn" data-w="1">Урхинд орвол</button></div>' : ''}<div class="co-two"><div id="pl"></div><div><button class="btn pri co-big" id="dr">Санаж тоглох</button></div></div>`);
+    const show = w => { gen++; const v = w ? tr.bad : tr, h = document.createElement('div'); $('#pl').replaceChildren(h); player(h, { mv: v.mv, san: v.san, say: v.say, flip: x.s === 'b', note: '› дарж нүүдлүүдийг үз.' }); };
+    show(0); $$('[data-w]').forEach(b => b.onclick = () => { $$('[data-w]').forEach(o => o.classList.toggle('pri', o === b)); show(+b.dataset.w); });
+    $('#dr').onclick = () => start(['T-' + tr.id], `#/coach/ten/${x.id}/${tr.id}`); return;
+  }
+  if (x) {
+    const L = x.ln.map(line), P = D.pos.filter(p => p.o === x.id), pn = P.filter(p => known('P-' + p.id)).length;
+    const list = (w, h) => { const M = T.filter(t => t.w === w); return M.length ? `<h3>${h}</h3><ul class="co-list">${M.map(t => `<li><a href="#/coach/ten/${x.id}/${t.id}">${esc(t.t)}</a>${mark('T-' + t.id)}</li>`).join('')}</ul>` : ''; };
+    page('ten', `<p><a href="#/coach/ten">‹ 10 гараа</a></p><h1>${esc(x.t)}</h1><p class="co-lead">${esc(x.lead)}</p>
+      <section class="panel"><h2>Яаж давуу болох вэ</h2><ul class="co-pts">${x.adv.map(p => `<li><b>${esc(p[0])}</b> ${esc(p[1])}</li>`).join('')}</ul></section>
+      <section class="panel"><div class="co-gh"><h2>Хамгийн зөв хувилбарууд</h2><button class="btn sm" id="al">Бүгдийг давтах</button></div><ul class="co-list">${L.map(l => `<li><a href="#/coach/open/${l.id}">${esc(l.t)}</a>${mark('L-' + l.id)}</li>`).join('')}</ul></section>
+      ${T.length ? `<section class="panel"><div class="co-gh"><h2>Урхи (трапп)</h2><button class="btn sm" id="at">Бүгдийг давтах</button></div>${list('me', 'Чи барина')}${list('op', 'Чамайг барих гэнэ')}</section>` : ''}
+      ${P.length ? `<section class="panel co-cat"><div><h2>4–15-р нүүдлийн тактик</h2><p>${esc(D.cats.op.d)}</p><small>${pn} / ${P.length} үзсэн</small></div><button class="btn pri" id="ap">${P.length} байрлал бодох</button></section>` : ''}`);
+    const on = (s, K) => { const b = $(s); if (b) b.onclick = () => start(K, '#/coach/ten/' + x.id); };
+    on('#al', L.map(l => 'L-' + l.id)); on('#at', T.map(t => 'T-' + t.id)); on('#ap', P.map(p => 'P-' + p.id)); return;
+  }
+  const row = t => `<li><a href="#/coach/ten/${t.id}">${esc(t.t)}<small>${t.n} тоглолт, ${t.sc}% оноо</small></a><span class="co-st">${t.ln.filter(l => known('L-' + l)).length} / ${t.ln.length}</span></li>`;
+  page('ten', `<h1>Чиний 10 үндсэн гараа</h1><p class="co-lead">${esc(D.tenNote)}</p>${['w', 'b'].map(s => `<h2>${s === 'w' ? 'Цагаанаар' : 'Хараар'}</h2><ul class="co-list panel">${D.ten.filter(t => t.s === s).map(row).join('')}</ul>`).join('')}`);
 }
 
 /* ---------------- Хаана алддаг ---------------- */
@@ -246,8 +279,8 @@ function viewWatch() {
 }
 
 function route(parts) {
-  gen++; keys = null; Q = null; const [a = '', b] = parts;
-  ({ '': viewToday, open: viewOpen, slip: viewSlip, pos: viewPos, learn: viewLearn, watch: viewWatch }[a] || viewToday)(b);
+  gen++; keys = null; Q = null; const [a = '', b, c] = parts;
+  ({ '': viewToday, ten: D.ten ? viewTen : viewToday, open: viewOpen, slip: viewSlip, pos: viewPos, learn: viewLearn, watch: viewWatch }[a] || viewToday)(b, c);
 }
 window.CoachUI = {
   stop() { gen++; keys = null; },
