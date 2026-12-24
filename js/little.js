@@ -51,7 +51,7 @@ const optBtn = (t, i, lab = '') => `<button class="lt-opt" data-i="${i}"${lab ? 
 const K = {
   choose(el, pr, api) {
     const ana = pr.stage[0] === 'ana', st = ana ? pr.stage.slice(1).concat('op:?') : pr.stage;
-    el.innerHTML = `${!st.length ? '' : ana ? `<div class="lt-ana">${pic(st[0])}<b>➜</b>${pic(st[1])}${pic(st[2])}<b>➜</b>${pic(st[3])}</div>` : `<div class="lt-stage${st.length > 4 ? ' seq' : ''}${st.length > 6 ? ' long' : ''}" style="--k:${st.length}">${st.map(pic).join('')}</div>`}<div class="lt-opts${pr.pics.length % 2 ? '' : pr.pics.length === 4 && /lt-sud|lt-bal/.test(st.join('')) ? ' four' : ' two'}">${(api.mix && !/^n:/.test(pr.pics[0]) ? shuffle(pr.pics.map((_, i) => i)) : pr.pics.map((_, i) => i)).map(i => optBtn(pr.pics[i], i, pr.choices[i])).join('')}</div>`;
+    el.innerHTML = `${!st.length ? '' : ana ? `<div class="lt-ana">${pic(st[0])}<b>➜</b>${pic(st[1])}${pic(st[2])}<b>➜</b>${pic(st[3])}</div>` : `<div class="lt-stage${st.length > 4 ? ' seq' : ''}${st.length > 6 ? ' long' : ''}" style="--k:${st.length}">${st.map(pic).join('')}</div>`}<div class="lt-opts${pr.pics.length % 2 ? '' : pr.pics.length === 4 && /lt-sud|lt-bal|lt-tg|lt-eq/.test(st.join('')) ? ' four' : ' two'}">${(api.mix && !/^n:/.test(pr.pics[0]) ? shuffle(pr.pics.map((_, i) => i)) : pr.pics.map((_, i) => i)).map(i => optBtn(pr.pics[i], i, pr.choices[i])).join('')}</div>`;
     let miss = 0; const help = () => el.querySelector('.lt-pics.hid')?.classList.remove('hid'); // тоогоор бодоход алдвал зураг нь тусална
     el.querySelectorAll('.lt-opt').forEach(b => b.onclick = () => {
       const i = +b.dataset.i;
@@ -141,6 +141,17 @@ const K = {
       b.classList.remove('help'); b.classList.add('yes'); miss = 0; k++; if (k === pr.path.length) api.ok(); else snd.tap();
     });
   },
+  // Сумнуудыг оюундаа дагаад очих нүдийг шууд дарна. Зөв бол зам нь гарна.
+  land(el, pr, api) {
+    let miss = 0, end = false; const A = { r: 0, d: 90, l: 180, u: 270 };
+    el.innerHTML = `<div class="lt-arr">${[...pr.moves].map(m => `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 15h16V6l15 14-15 14v-9H5z" fill="#3b7cf0" stroke="#17203d" stroke-width="2.5" stroke-linejoin="round" transform="rotate(${A[m]} 20 20)"/></svg>`).join('')}</div><div class="lt-grid lt-land" style="--c:${pr.w}">${Array.from({ length: pr.w * pr.w }, (_, i) => `<button class="lt-opt${i === pr.start ? ' yes' : ''}" data-i="${i}" aria-label="${Math.floor(i / pr.w) + 1}-р мөр, ${i % pr.w + 1}-р нүд">${i === pr.start ? pic(pr.who) : ''}</button>`).join('')}</div>`;
+    const B = [...el.querySelectorAll('.lt-opt')], S = [...el.querySelectorAll('.lt-arr svg')];
+    B.forEach((b, i) => b.onclick = () => {
+      if (end || i === pr.start) return;
+      if (i !== pr.answer) { shake(b); api.bad(); if (++miss >= 2) B[pr.answer].classList.add('help'); return; }
+      end = true; b.classList.remove('help'); B[pr.start].innerHTML = ''; pr.path.forEach(c => B[c].classList.add('yes')); b.innerHTML = pic(pr.who); S.forEach(x => x.classList.add('done')); api.ok();
+    });
+  },
   maze(el, pr, api) {
     const w = pr.w, open = new Set(pr.open.map(p => p.join('-'))), can = (a, b) => open.has(Math.min(a, b) + '-' + Math.max(a, b));
     let b = '<rect x="0" y="0" width="100%" height="100%" rx="8" fill="#e9f8ec"/>', walls = `M0 0H${w * 20}V${w * 20}H0Z`;
@@ -175,9 +186,9 @@ function bindMute() { const b = document.getElementById('ltm'); b.onclick = () =
 
 // Гурван хэсэг, тус бүр шатуудтай. Шат: [тэмдэг, нэр, үндсэн өнгө, цайвар өнгө]
 const WORLDS = [
-  { id: 'iq', icon: '🧠', title: 'IQ', levels: [['🌱', '1-р шат', '#22a565', '#d9f6e4'], ['🌿', '2-р шат', '#0e9fa8', '#d5f3f4'], ['🌳', '3-р шат', '#3b7cf0', '#dce8ff'], ['🚀', '4-р шат', '#8a55ea', '#eae0ff']] },
+  { id: 'iq', icon: '🧠', title: 'IQ', levels: [['🌱', '1-р шат', '#22a565', '#d9f6e4'], ['🌿', '2-р шат', '#0e9fa8', '#d5f3f4'], ['🌳', '3-р шат', '#3b7cf0', '#dce8ff'], ['🚀', '4-р шат', '#8a55ea', '#eae0ff'], ['💎', '5-р шат', '#c2255c', '#ffdbe8']] },
   { id: 'num', icon: '🔢', title: 'Тоо', levels: [['1–5', '5 хүртэл', '#f07a1f', '#ffe8d3'], ['10', '10 хүртэл', '#e2417f', '#ffdfeb'], ['+−', 'Нэмэх, хасах', '#6d5df6', '#e4e1ff']] },
-  { id: 'pro', icon: '🏰', title: 'Сорил', levels: [['🥉', '1-р шат', '#d9731a', '#ffe6cf'], ['🥈', '2-р шат', '#3f6fb5', '#dde8f8'], ['🥇', '3-р шат', '#b27a00', '#fff0bf']] }
+  { id: 'pro', icon: '🏰', title: 'Сорил', levels: [['🥉', '1-р шат', '#d9731a', '#ffe6cf'], ['🥈', '2-р шат', '#3f6fb5', '#dde8f8'], ['🥇', '3-р шат', '#b27a00', '#fff0bf'], ['💎', '4-р шат', '#0f766e', '#d3f2ee']] }
 ];
 const worldOf = d => WORLDS.find(w => w.id === (d.w || 'iq')), levelOf = d => worldOf(d).levels[(d.lv || 1) - 1];
 const tint = d => { const l = levelOf(d); return ` style="--lc:${l[2]};--ll:${l[3]}"`; };
@@ -207,7 +218,7 @@ function map(app, st) {
     ${W.levels.map(([icon, name, c, l], v) => { const L = mine.filter(d => (d.lv || 1) === v + 1), n = doneIn(L); return `<details class="lt-level" style="--lc:${c};--ll:${l}"${v + 1 === openLv ? ' open' : ''}><summary aria-label="${esc(name)}, ${n}/${L.length} дууссан"><span class="lt-badge${icon.length > 2 ? ' s' : ''}">${icon}</span><span class="lt-bar"><i style="width:${n / L.length * 100}%"></i></span><b>${n === L.length ? '🏅' : `${n}/${L.length}`}</b></summary><div class="lt-days">${L.map(tile).join('')}</div></details>`; }).join('')}
     ${st.race ? '<section class="panel lb" id="ltr"><h2>🏆 Уралдаан</h2></section>' : ''}
     <details class="lt-par"><summary>Ээж, аавд</summary>
-      <p>Гурван хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 🚀 хүртэл дөрвөн шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. <b>🏰 Сорил</b> нь нэмэх, хасахыг логиктой хослуулсан хамгийн хүнд хэсэг: пирамид, нууц тоо, дэлгүүр, том судоку. Аль ч хэсгээс нь шууд эхэлж болно. <b>🎢 ∞ Сорил</b> нь бодлогоо өөрөө шинээр зохиодог тул дуусахгүй: дараалан зөв бодвол хүндэрч, алдвал хөнгөрнө (⚡1–12). Бодлого бүр 1 од, өдөрт 20 хүртэл, түүнээс цааш одгүй тоглоно. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
+      <p>Гурван хэсэг, ${days.length} тоглоом, ${days.reduce((s, d) => s + d.items.length, 0)} даалгавар. <b>🧠 IQ</b> нь 🌱-аас 💎 хүртэл таван шаттай. <b>🔢 Тоо</b> нь 5 хүртэл, 10 хүртэл, дараа нь холимог нэмэх, хасах гэсэн гурван шаттай. <b>🏰 Сорил</b> нь нэмэх, хасахыг логиктой хослуулсан хэсэг, 🥉-аас 💎 хүртэл дөрвөн шаттай: пирамид, нууц тоо, дэлгүүр. Хоёр хэсгийн <b>💎 шат</b> нь хамгийн хүнд нь: 200 даалгавар, 500 од, 20 хүртэлх тоо, цаас нугалах, 6×6 судоку. Аль ч хэсгээс нь шууд эхэлж болно. <b>🎢 ∞ Сорил</b> нь бодлогоо өөрөө шинээр зохиодог тул дуусахгүй: дараалан зөв бодвол хүндэрч, алдвал хөнгөрнө (⚡1–12). Бодлого бүр 1 од, өдөрт 20 хүртэл, түүнээс цааш одгүй тоглоно. Хэцүү бол өмнөх шат руугаа буцаарай. Өдөрт 1–2 тоглоом, 5–10 минут хангалттай. Тоглоом бүр гар яаж дарахыг үзүүлсэн богино жишээгээр эхэлдэг. 👀 товч жишээг дахин үзүүлнэ.</p>
       ${st.limitNote && st.limitNote() ? `<p><b>📅 Өдрийн хязгаар:</b> ${st.limitNote()}</p>` : ''}
       <p>Хариуг нь хэлж өгөлгүй хүлээгээрэй. Анх удаа зөв дарвал бүтэн од (хүндрэлээс хамаарч 1–3), буруу дарах бүрд нэг од хасагдана, гэхдээ дор хаяж 1 од авна. Алдсан даалгавраа 10 минутын дараа алдаагүй дахин тоглож чадвал алдсан одны тал нь буцаж ирнэ. Тоогоор бодоход нэг алдвал зураг нь гарч тусална, хоёр алдвал зөв хариу зөөлөн анивчина. Дараа нь «Яаж мэдсэн бэ?» гэж асуугаарай.</p>
       <p>${voice() ? 'Энэ төхөөрөмж даалгаврыг монголоор уншина.' : 'Энэ төхөөрөмж дээр монгол хоолой алга, тиймээс дээд талын өгүүлбэрийг та уншиж өгч болно. Компьютерийн Microsoft Edge хөтөч ихэвчлэн монголоор уншдаг.'}</p>
