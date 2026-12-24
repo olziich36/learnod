@@ -34,6 +34,23 @@
   "order": 0.5
  },
  {
+  "id": "words",
+  "file": "data/words.json",
+  "color": "#b45309",
+  "unit": "хичээл",
+  "days": 55,
+  "count": 430,
+  "maxStars": 215,
+  "title": "Хадаас үг",
+  "after": null,
+  "play": "words",
+  "with": "c_ebe9",
+  "icon": "🔨",
+  "sub": "Англи 430 үг · зураг, хадаас үгээр цээжлэх",
+  "group": "🔤 Англи үг",
+  "order": 0.6
+ },
+ {
   "id": "wb1",
   "file": "data/wb1.json",
   "help": 1,
