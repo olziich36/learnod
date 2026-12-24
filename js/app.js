@@ -80,6 +80,7 @@ const Cloud = {
   load: t => rpc('progress_load', { p_token: t }),
   save: (t, rows) => rpc('progress_save', { p_token: t, p_rows: rows }),
   leaderboard: t => rpc('leaderboard', { p_token: t }),
+  talkBoard: t => rpc('talk_board', { p_token: t }),
   customBooks: () => rpc('books_custom'),
   bookGet: (t, id) => rpc('book_get', { p_token: t, p_id: id }),
   picsGet: (t, ids) => rpc('pics_get', { p_token: t, p_ids: ids }),
@@ -124,6 +125,7 @@ const Local = {
     const d = this.db(), me = t && t.startsWith('L:') ? t.slice(2) : null, wk = Date.now() - 7 * 864e5;
     return d.kids.filter(k => k.active !== false && k.in_race !== false).map(k => { let stars = this.pub(k).bonus, week = 0, solved = 0; const p = d.prog[k.id] || {}; for (const key in p) { const x = p[key]; if (x.ok) { solved++; stars += x.e || 0; if (x.ok >= wk) week += x.e || 0; } } return { id: k.id, name: k.name, me: k.id === me, stars, week, solved }; }).sort((a, b) => b.stars - a.stars);
   },
+  async talkBoard(t) { const d = this.db(); return d.kids.filter(k => k.active !== false && k.in_race !== false).map(k => { const L = Object.entries(d.prog[k.id] || {}).filter(([i, x]) => i.startsWith('talk100|') && x.ok).map(x => x[0]), b = L.filter(i => i.endsWith('-b')).length; return { name: k.name, me: 'L:' + k.id === t, n: L.length - b, b }; }).filter(x => x.n); },
   async customBooks() { return this.db().books; },
   async bookGet(t, id) { return this.db().books.find(b => b.id === id) || null; },
   async picsGet(t, ids) { const p = this.db().pics || {}; return Object.fromEntries(ids.filter(i => p[i]).map(i => [i, p[i]])); },
@@ -547,6 +549,7 @@ async function route() {
     await Data.init();
     if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
+    if (parts[0] !== 'talk') window.TalkUI?.stop();
     window.Fun?.stop(); window.DTest?.view.leave();
     Install.sync(!!(Session.get() || Admin.token));
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
@@ -558,6 +561,7 @@ async function route() {
     if (little) return await viewLittle(parts.slice(1));
     if (parts[0] === 'family') return await viewFamily();
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
+    if (parts[0] === 'talk') return await viewTalk(parts.slice(1));
     if (parts[0] === 'fun') return await viewFun(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
@@ -576,9 +580,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|quest|eq|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|talk|quest|eq|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/(little|chess|quest|eq|fun)\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess|talk|quest|eq|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Install.sync(false); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -591,7 +595,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|quest|eq|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|talk|quest|eq|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -665,7 +669,7 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
+    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, talk: () => Data.meta(TALK) ? `<a class="lt-chess lt-talk" href="#/talk" aria-label="Англиар ярья"><span aria-hidden="true">💬</span><b>Англи</b><small>${talkN()}/100</small></a>` : '', fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
   });
   if (!parts.length && Prog.synced) rankParty();
 }
@@ -686,6 +690,22 @@ async function viewChess(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     }
+  });
+}
+
+/* ---------------- Англиар ярья: js/talk.js, css/talk.css. Анх нээхэд л ачаална ---------------- */
+const TALK = 'talk100';
+const talkN = () => Object.entries(Prog.data[TALK] || {}).filter(([k, p]) => p.ok && !k.endsWith('-b')).length;
+const talkBtn = () => Data.meta(TALK) ? homeBar('grn', '#/talk', '💬', `<b>Англиар ярья</b><small>${talkN()} / 100 асуулт</small>`, 'Ярих ▶') : '';
+async function viewTalk(parts) {
+  const kid = Prog.kid, hash = location.hash;
+  if (!window.TalkUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await Promise.all([need('link', { rel: 'stylesheet', href: 'css/talk.css' }), need('script', { src: 'js/talk.js' })]);
+  if (location.hash !== hash) return;
+  await window.TalkUI.view(app, parts, {
+    ...rules(TALK), name: kid.name, home: littleOnly() ? '#/little' : '#/', load: () => Data.book(TALK), calc: calcE, get: k => Prog.get(TALK, k), party: () => { if (Prog.synced) rankParty(); },
+    board: async () => { await Prog.flush(); return API.talkBoard(Session.get()?.token); },
+    set(k, v) { const before = myTotal(); Prog.set(TALK, k, v); giftToast(before); }
   });
 }
 
@@ -936,6 +956,7 @@ function viewHome() {
     ${DayTest.btn()}
     ${eqBtn()}
     ${chessBtn()}
+    ${talkBtn()}
     ${FunDay.btn()}
     ${rankCard(total, ' hbar')}
     ${(kid.gifts || []).length ? `<section class="daycard"><b>🎁 Нэмэлт од: ${fmtN(kid.bonus)}</b>${kid.gifts.map(g => `<small>${fmtN(g.n)} ★${g.note ? ' · ' + esc(g.note) : ''}</small>`).join('')}</section>` : ''}
