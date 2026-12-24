@@ -241,19 +241,23 @@ const startOf = d => { if (d.s) return d.s; const L = [d.ok, d.h, d.v, (d.at || 
 // Хүүхэд бүрийн эхний FREE бодлого өдрийн хязгааргүй, түүнээс хойш өдөрт dayLimit.
 const FREE = 500;
 const TEST = 'dtest'; // өдрийн шалгалтын явц: шинэ бодлогын тоонд орохгүй
-function allUsed(all) { let n = 0; for (const b in all) if (b !== TEST) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
+// Англи хэл: өдрийн хязгаар үйлчлэхгүй, хязгаарт ч, эхний FREE-д ч тоологдохгүй. Зугааны булан нээх тоонд орно. Шинэ англи дэвтрийн id-г энд нэмнэ.
+const ENGLISH = ['c_ebe9', 'words', 'easy300', 'talk100'], limited = b => b !== TEST && !ENGLISH.includes(b);
+function allUsed(all) { let n = 0; for (const b in all) if (limited(b)) for (const i in all[b]) if (began(all[b][i])) n += i.startsWith('max-') ? +all[b][i].n || 0 : 1; return n; }
 const freeLeft = () => Math.max(0, FREE - allUsed(Prog.data));
 const overUsed = () => Math.min(dayUsed(Prog.data), Math.max(0, allUsed(Prog.data) - FREE)); // өнөөдөр чөлөөт тооноос цааш эхэлсэн нь
-function dayUsed(all) {
+// has: ямар дэвтрийг тоолох. dayUsed хязгаарт орох нь, dayDid өнөөдөр эхэлсэн бүгд (англи хэл орно).
+function dayUsed(all, has = limited) {
   const t = ubDay(now()); let n = 0;
-  for (const b in all) if (b !== TEST) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
+  for (const b in all) if (has(b)) for (const i in all[b]) { const d = all[b][i]; if (began(d) && ubDay(startOf(d)) === t) n += i.startsWith('max-') ? +d.n || 0 : 1; }
   return n;
 }
+const dayDid = all => dayUsed(all, b => b !== TEST);
 // Эхний өдөр нийт n (FREE): чөлөөт бодлогоо дуусгасан хүүхдэд дахин n нэмж өгөхгүй.
 const dayLeft = () => { const n = Data.dayLimit(), first = ubDay(now()) === FIRST_DAY; return n ? Math.max(0, first ? n - dayUsed(Prog.data) : 0, freeLeft() || (first ? 0 : n - overUsed())) : Infinity; };
 // Эхэлсэн бодлогыг хэзээ ч үргэлжлүүлж болно. Дуусдаггүй сорил (max-) бүр шинэ бодлого.
-const may = (b, i) => (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
-const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Одоо алдаагаа засаж од нэмээрэй, эсвэл Зугааны буланд тоглоорой!`;
+const may = (b, i) => ENGLISH.includes(b) || (!i.startsWith('max-') && began(Prog.get(b, i))) || dayLeft() > 0;
+const fullText = () => `Өнөөдрийн ${Data.dayLimit()} шинэ бодлогоо бодож дууслаа. Маргааш шинэ бодлого нээгдэнэ. Англи хэл хязгааргүй хэвээр. Алдаагаа засаж од нэмээрэй, эсвэл Зугааны буланд тоглоорой!`;
 const fullHtml = back => `<main class="wrap"><section class="panel center dayfull"><div class="hero-leo">${LEO}</div><h2>Өнөөдөр мундаг ажиллалаа!</h2><p>${fullText()}</p><p><a class="btn pri" href="#/fix">📝 Өнөөдрийн алдсан бүх бодлогууд</a> <a class="btn ok" href="#/fun">🎡 Зугааны булан</a> <a class="btn" href="${esc(back)}">Буцах</a></p></section></main>`;
 // Алдсан, сэжүүр эсвэл бодолт харсан бодлогыг хэсэг хугацааны дараа алдаагүй дахин бодвол алдсан одны тал нь буцаж ирнэ (нэг удаа).
 const FIX_WAIT = 10 * 6e4;
@@ -262,8 +266,8 @@ const fixGain = (d, stars, whole) => { if (!d || !d.ok || d.r) return 0; const g
 // Эхний FREE бодлогоо дуусгаагүй, хязгааргүй хүүхдэд ч мөн адил тоо үйлчилнэ.
 const FunDay = {
   need: () => Data.baseLimit() || 100,
-  open: () => dayUsed(Prog.data) >= FunDay.need() || dayLeft() === 0,
-  btn: () => FunDay.open() ? homeBar('pur funbtn', '#/fun', '🎡', '<b>Зугааны булан</b><small>Нээлттэй!</small>', 'Тоглох ▶') : homeBar('funbtn shut', '#/fun', '🔒', `<b>Зугааны булан</b><small>Өнөөдөр ${Math.min(dayUsed(Prog.data), FunDay.need())} / ${FunDay.need()} бодлого</small>`)
+  open: () => dayDid(Prog.data) >= FunDay.need() || dayLeft() === 0,
+  btn: () => FunDay.open() ? homeBar('pur funbtn', '#/fun', '🎡', '<b>Зугааны булан</b><small>Нээлттэй!</small>', 'Тоглох ▶') : homeBar('funbtn shut', '#/fun', '🔒', `<b>Зугааны булан</b><small>Өнөөдөр ${Math.min(dayDid(Prog.data), FunDay.need())} / ${FunDay.need()} бодлого</small>`)
 };
 const slipped = d => !!(d && (d.w || d.h || d.v && d.self == null || d.self === 0));
 const needFix = d => !!(d && d.ok && !d.r && slipped(d)); // нэг од бодлогод нэмэх од гарахгүй ч дахин бодож засна
@@ -277,7 +281,7 @@ function mend(b, i, stars, clean, whole) {
 }
 function giftToast(before) { const after = myTotal(), r = (Prog.kid.rewards || []).filter(x => before < x.stars && after >= x.stars); if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000); }
 // Тоглоомын хэсгүүдэд (little, chess, quest) өгөх нийтлэг функцүүд
-const rules = (id, whole) => ({ limitNote: () => { const n = Data.baseLimit(); return n ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return needFix(d) && !fixWait(d) ? (slipToday(d) ? 2 : 1) : 0; }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
+const rules = (id, whole) => ({ limitNote: () => { const n = Data.baseLimit(); return n && limited(id) ? `Хүүхэд бүрийн эхний ${FREE} даалгавар хязгааргүй, түүнээс хойш өдөрт ${n} шинэ даалгавар нээгдэнэ. Алдаагаа засах нь үүнд орохгүй.` : ''; }, may: k => may(id, k), full: fullHtml, canFix: (k, stars) => { const d = Prog.get(id, k); return needFix(d) && !fixWait(d) ? (slipToday(d) ? 2 : 1) : 0; }, mend(k, stars, clean) { const before = myTotal(), g = mend(id, k, stars, clean, whole); if (g) giftToast(before); return g; } });
 
 /* ---------------- «Гацлаа»: төстэй бодлогыг алхам алхмаар заана, од хасахгүй ---------------- */
 // Заавар: data/help/<дэвтэр>.json = {түлхүүр: [асуулт, [алхам…], хариу, зураг?]}. Заавар бичээгүй бодлогод дэвтрийн төстэй жишээг (ex) хэрэглэнэ.
@@ -343,7 +347,7 @@ const Prog = {
   get(b, i) { return (this.data[b] || {})[i]; },
   set(b, i, v) {
     const old = this.get(b, i), fresh = b !== TEST && began(v) && !began(old), wasFree = fresh && freeLeft() > 0, shut = !FunDay.open(); if (began(v) && !(began(old) && v.s)) v.s = began(old) ? startOf(old) : now();
-    v.u = now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh) limitNotice(wasFree); if (shut && FunDay.open() && (dayLeft() || littleOnly())) setTimeout(() => toast('🎡 Зугааны булан нээгдлээ! 🎉', 7000), 2600);
+    v.u = now(); (this.data[b] || (this.data[b] = {}))[i] = v; if (fresh && limited(b)) limitNotice(wasFree); if (shut && FunDay.open() && (dayLeft() || littleOnly())) setTimeout(() => toast('🎡 Зугааны булан нээгдлээ! 🎉', 7000), 2600);
     LS.set('mt_p_' + this.kid.id, this.data); this.q[b + '|' + i] = 1; LS.set('mt_q_' + this.kid.id, this.q);
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 600);
   },
@@ -722,7 +726,7 @@ async function viewFun(parts) {
   await Promise.all([need('link', { rel: 'stylesheet', href: 'css/chess.css' }), need('link', { rel: 'stylesheet', href: 'css/fun.css' }), need('script', { src: 'js/chess.js' }), need('script', { src: 'js/fun.js' })]);
   if (location.hash !== hash) return;
   const little = !!kid && littleOnly();
-  window.Fun.view(app, parts, { open, used: kid ? dayUsed(Prog.data) : 0, need: FunDay.need(), id: kid ? kid.id : 'try', leo: LEO, home: !kid ? '#/parent' : little ? '#/little' : '#/', fix: little ? '#/little/fix' : '#/fix' });
+  window.Fun.view(app, parts, { open, used: kid ? dayDid(Prog.data) : 0, need: FunDay.need(), id: kid ? kid.id : 'try', leo: LEO, home: !kid ? '#/parent' : little ? '#/little' : '#/', fix: little ? '#/little/fix' : '#/fix' });
 }
 
 /* ---------------- Өдрийн шалгалт: js/test.js, css/test.css, data/test. Анх нээхэд л ачаална ---------------- */
@@ -931,6 +935,7 @@ function rulesList() {
   const max = Data.dayLimit(), n = Data.baseLimit();
   return `<ol>
     ${max ? `<li><b>Эхний ${FREE} бодлого хязгааргүй.</b> Түүнээс хойш өдөрт дээд тал нь ${n} шинэ бодлого бодно.</li>
+    <li><b>Англи хэл хязгааргүй.</b> Англи хэлний дэвтэр, үг, асуулт хариулт өдрийн тоонд орохгүй, хэдийг ч хийж болно.</li>
     <li><b>Өндөр одтой бодлогыг сонго.</b> Өдөрт ${n} бодлого л бодох тул ★★★-аас дээш бодлого илүү их од авчирна.</li>` : '<li><b>Өндөр одтой бодлогыг сонго.</b> ★★★-аас дээш бодлого илүү их од авчирна.</li>'}
     <li><b>Яарахгүй, сайн бод.</b> Буруу дарах бүрд 1 од хасагдана. Сэжүүр авбал од 25%, бодолт харвал тал хувиар багасна.</li>
     <li><b>Гацвал 🆘 «Гацлаа» дар.</b> Төстэй бодлогыг алхам алхмаар зааж өгнө, од хасагдахгүй.</li>
@@ -1664,7 +1669,7 @@ const Parent = {
       <div class="tiles"><div class="tile"><b>${fmtT(total + mxE)} ★</b><span>цуглуулсан од</span></div><div class="tile"><b>${solved} / ${items.length}</b><span>бодсон бодлого</span></div>
       <div class="tile"><b>${cnt('perfect')}</b><span>нэг дор зөв</span></div><div class="tile"><b>${cnt('tries')}</b><span>оролдлогоор зөв</span></div>
       <div class="tile"><b class="${cnt('withsol') ? 'bad' : ''}">${cnt('withsol') + cnt('viewed')}</b><span>бодолт харсан</span></div><div class="tile"><b class="${wrong ? 'bad' : ''}">${wrong}</b><span>буруу дарсан</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.xv).length}</b><span>төстэй жишээ харж бодсон</span></div><div class="tile"><b>${items.reduce((a, x) => a + (x.p?.gk?.length || 0), 0)}</b><span>🆘 «Гацлаа» дарсан (${items.filter(x => x.p?.gk).length} бодлого)</span></div><div class="tile"><b>${items.filter(x => x.p && x.p.h).length}</b><span>сэжүүр авсан</span></div>
-      <div class="tile"><b>${dayUsed(P)}</b><span>өнөөдөр эхэлсэн шинэ бодлого</span></div>${Data.dayLimit(kid) ? `<div class="tile"><b>${Math.min(FREE, allUsed(P))} / ${FREE}</b><span>${allUsed(P) < FREE ? 'хязгааргүй эхний бодлого' : `эхний бодлого дууссан, өдөрт ${Data.dayLimit(kid)}`}</span></div>` : ''}<div class="tile"><b>${cnt('fixed')}</b><span>алдаагаа зассан</span></div>
+      <div class="tile"><b>${dayDid(P)}</b><span>өнөөдөр эхэлсэн шинэ бодлого</span></div>${Data.dayLimit(kid) ? `<div class="tile"><b>${Math.min(FREE, allUsed(P))} / ${FREE}</b><span>${allUsed(P) < FREE ? 'хязгааргүй эхний бодлого' : `эхний бодлого дууссан, өдөрт ${Data.dayLimit(kid)}`}</span></div>` : ''}<div class="tile"><b>${cnt('fixed')}</b><span>алдаагаа зассан</span></div>
       <div class="tile"><b>${streakOf(P)}</b><span>өдөр дараалсан</span></div>${mx.length ? `<div class="tile"><b>${mx.reduce((a, p) => a + (+p.n || 0), 0)}</b><span>∞ Сорилд бодсон, дээд түвшин ⚡${Math.max(...mx.map(p => +p.best || 1))}</span></div>` : ''}<div class="tile"><b style="font-size:18px">${last ? fmtTime(last) : '—'}</b><span>сүүлд бодсон</span></div></div>`;
     h += `<section class="panel"><h2>Дэвтэр, өдөр бүрээр</h2>${books.map(bm => { const b = Data.books[bm.id]; if (!b) return ''; return `<h3 style="margin:14px 0 6px">${esc(bm.title)}</h3><div class="tw"><table class="stt"><thead><tr><th>№</th><th>Сэдэв</th><th>Бодсон</th><th>Од</th><th>Нэг дор</th><th>Бодолт харсан</th><th>Алдаа</th></tr></thead><tbody>${b.days.map(d => { const L = items.filter(x => x.bm.id === bm.id && x.d === d); if (!L.some(x => x.p)) return ''; const st = L.reduce((a, x) => a + earned(x.p), 0), mx = L.reduce((a, x) => a + (x.it.pr.stars || 1), 0); return `<tr><td>${d.n}</td><td>${esc(d.title)}</td><td class="n">${L.filter(x => x.p && x.p.ok).length} / ${L.length}</td><td class="n">${fmtT(st)} / ${mx}</td><td class="n">${L.filter(x => x.s === 'perfect' || x.s === 'self_ok').length}</td><td class="n ${L.some(x => x.s === 'withsol' || x.s === 'viewed') ? 'bad' : ''}">${L.filter(x => x.s === 'withsol' || x.s === 'viewed').length}</td><td class="n ${L.some(x => x.p && x.p.w) ? 'bad' : ''}">${L.reduce((a, x) => a + ((x.p && x.p.w) || 0), 0)}</td></tr>`; }).join('') || '<tr><td colspan="7">Эхлээгүй</td></tr>'}</tbody></table></div>`; }).join('')}</section>`;
     h += `<section class="panel"><h2>Бодлого бүрээр</h2><div class="filters"><select id="fbk"><option value="">Бүх дэвтэр</option>${books.map(b => `<option value="${esc(b.id)}" ${fb.book === b.id ? 'selected' : ''}>${esc(b.title)}</option>`).join('')}</select>
@@ -1698,7 +1703,7 @@ const Parent = {
   settingsTab(m) {
     m.innerHTML = `<form class="panel form" id="sf"><h2>Анги ахих дүрэм</h2>
       <label>Дараагийн дэвтэр нээгдэх хувь (өмнөх дэвтрийн одноос)<input type="number" id="up" min="0" max="100" value="${Data.unlockPct()}"></label><p class="hint">0 гэвэл бүх дэвтэр шууд нээлттэй.</p>
-      <label>Нэг хүүхэд өдөрт эхлэх шинэ бодлогын дээд тоо (бүгдэд)<input type="number" id="dl" min="0" max="5000" value="${Data.settings.dayLimit ?? 100}"></label><p class="hint">Хүүхэд бүрийн эхний ${FREE} бодлого хязгааргүй, энэ тоо түүнээс хойш үйлчилнэ. Бүх дэвтэр, шатар, тоглоом нийлээд. Эхэлсэн бодлогоо дуусгах, алдаагаа засах нь тооцогдохгүй. Шөнийн 12 цагт (Улаанбаатар) шинэчлэгдэнэ. 0 гэвэл хязгааргүй. Нэг хүүхдэд өөр тоо тавих бол: Бүртгэл → Засах.</p><button class="btn pri">Хадгалах</button></form>
+      <label>Нэг хүүхэд өдөрт эхлэх шинэ бодлогын дээд тоо (бүгдэд)<input type="number" id="dl" min="0" max="5000" value="${Data.settings.dayLimit ?? 100}"></label><p class="hint">Хүүхэд бүрийн эхний ${FREE} бодлого хязгааргүй, энэ тоо түүнээс хойш үйлчилнэ. Англи хэл хязгаарт орохгүй. Бүх дэвтэр, шатар, тоглоом нийлээд. Эхэлсэн бодлогоо дуусгах, алдаагаа засах нь тооцогдохгүй. Шөнийн 12 цагт (Улаанбаатар) шинэчлэгдэнэ. 0 гэвэл хязгааргүй. Нэг хүүхдэд өөр тоо тавих бол: Бүртгэл → Засах.</p><button class="btn pri">Хадгалах</button></form>
       <form class="panel form" id="uf"><h2>Админы нэвтрэх нэр солих</h2><label>Шинэ нэвтрэх нэр<input type="text" id="un1" minlength="3" required autocapitalize="none" autocomplete="username"></label><p class="err" id="ue"></p><button class="btn pri">Солих</button></form>
       <form class="panel form" id="pf"><h2>Админы нууц үг солих</h2><label>Одоогийн нууц үг<input type="password" id="pp0" required autocomplete="current-password"></label><label>Шинэ нууц үг (10+ тэмдэгт)<input type="password" id="pp1" minlength="10" required autocomplete="new-password"></label><p class="err" id="pe"></p><button class="btn pri">Солих</button></form>
       ${CLOUD ? `<section class="panel form"><h2>🔒 Хамгаалалт</h2>
