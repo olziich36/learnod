@@ -550,19 +550,20 @@ async function route() {
     if (!QUEST[parts[0]]) window.Quest?.stop();
     if (parts[0] !== 'chess') window.ChessUI?.stop();
     if (parts[0] !== 'talk') window.TalkUI?.stop();
-    window.Fun?.stop(); window.DTest?.view.leave();
+    window.Fun?.stop(); window.DTest?.view.leave(); window.WordsUI?.stop();
     Install.sync(!!(Session.get() || Admin.token));
     if (parts[0] === 'parent') { window.Little?.stop(); return await Parent.route(parts.slice(1)); }
     if (parts[0] === 'app' && !Session.get() && Admin.token) { window.Little?.stop(); return await viewInstall(); }
     const s = Session.get(), little = parts[0] === 'little' && !(Install.inApp && !Session.get());
     if (!little) window.Little?.stop();
-    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : await viewLogin();
+    if (!s) return little ? await viewLittle(parts.slice(1)) : QUEST[parts[0]] && Admin.token ? await viewQuest(parts[0], parts.slice(1)) : parts[0] === 'fun' && Admin.token ? await viewFun(parts.slice(1)) : parts[0] === 'words' && Admin.token ? await viewWords(parts.slice(1)) : await viewLogin();
     if (!Prog.kid || Prog.kid.id !== s.kid.id) { Prog.init(s.kid, s.token); refreshMe(); }
     if (little) return await viewLittle(parts.slice(1));
     if (parts[0] === 'family') return await viewFamily();
     if (parts[0] === 'chess') return await viewChess(parts.slice(1));
     if (parts[0] === 'talk') return await viewTalk(parts.slice(1));
     if (parts[0] === 'fun') return await viewFun(parts.slice(1));
+    if (parts[0] === 'words') return await viewWords(parts.slice(1));
     if (parts[0] === 'b' && parts[1]) return await viewBook(parts[1], parts[2] ? +parts[2] : null, parts[3] != null ? +parts[3] : null);
     if (QUEST[parts[0]]) return await viewQuest(parts[0], parts.slice(1));
     if (parts[0] === 'find') return await viewFind();
@@ -580,9 +581,9 @@ async function refreshMe() {
   try {
     const me = await API.me(s.token); s.kid = me; Session.set(s); Known.add(me); Prog.kid = me;
     await Prog.pull();
-    if (!/^#\/(b|parent|little|chess|talk|quest|eq|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
+    if (!/^#\/(b|parent|little|chess|talk|quest|eq|words|fun|find|fix|family|test|app)(\/|$)/.test(location.hash)) viewHome();
     else if (location.hash.startsWith('#/b/')) updateBookScore();
-    else if (/^#\/(little|chess|talk|quest|eq|fun)\/?$/.test(location.hash)) route();
+    else if (/^#\/(little|chess|talk|quest|eq|words|fun)\/?$/.test(location.hash)) route();
   } catch (e) {
     if (e.code === 'NO_SESSION') { Session.clear(); Install.sync(false); Prog.kid = null; toast('Дахин нэвтэрнэ үү.'); route(); }
     else Prog.setState('off');
@@ -595,7 +596,7 @@ window.addEventListener('hashchange', route);
    хуудсыг өөрөө дахин ачаална. Бодлого бодож, юм бичиж байх үед хүлээгээд, нүүр рүү буцахад нь ачаална. */
 const Fresh = {
   at: 0, ready: false,
-  calm: () => /^(#\/?|#\/(little|chess|talk|quest|eq|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
+  calm: () => /^(#\/?|#\/(little|chess|talk|quest|eq|words|fun)\/?|#\/family\/?|#\/app|#\/parent(\/(home|kids|report|week|bank))?\/?)?$/.test(location.hash) && !document.querySelector('dialog[open],[role=dialog]') && ![...document.querySelectorAll('input,textarea')].some(e => !/^(checkbox|radio|file|hidden)$/.test(e.type) && (e.value !== e.defaultValue || e === document.activeElement)),
   async apply() { if (!this.ready || !this.calm()) return; this.ready = false; if (Prog.kid) await Prog.flush(); location.reload(); },
   async check() {
     if (this.ready) return this.apply();
@@ -792,6 +793,27 @@ async function viewQuest(base, parts) {
   });
 }
 
+/* ---------------- Хадаас үг: js/words.js, css/words.css. Анх нээхэд л ачаална ---------------- */
+const wordsBtn = () => { const b = kidBooks().find(x => x.play === 'words'); return b ? homeBar('org', '#/words', '🔨', `<b>${esc(b.title)}</b><small>${Prog.bookSolved(b.id)} / ${b.count} англи үг</small>`, 'Цээжлэх ▶') : ''; };
+const wordsTmp = {};
+// Checkpoint English оноосон хүүхдэд нээгдэнэ ("with"). Админ туршиж үзнэ: од, явц хадгалагдахгүй.
+async function viewWords(parts) {
+  const id = 'words', kid = Session.get() && Prog.kid, mine = !!kid && hasBook(kid, Data.meta(id)), hash = location.hash;
+  if (!mine && !Admin.token) { location.hash = '#/'; return; }
+  document.documentElement.style.setProperty('--band', '#7c2d12');
+  if (!window.WordsUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
+  await Promise.all([need('link', { rel: 'stylesheet', href: 'css/words.css' }), need('script', { src: 'js/words.js' })]);
+  if (location.hash !== hash) return;
+  await window.WordsUI.view(app, parts, {
+    may: () => true, ...(mine ? rules(id) : {}), home: mine ? '#/' : '#/parent/bank', load: () => Data.book(id), now, fmt: fmtS, sayBtn: Say.btn, voice: () => Say.on && !!Say.voice(),
+    // Өөрөө дуудах үед хоолойгүй төхөөрөмжид мэдэгдэл гаргахгүй
+    say(t) { if (!Say.on || !Say.voice()) return; const b = document.createElement('button'); b.dataset.say = t; Say.play(b); },
+    get: k => mine ? Prog.get(id, k) : wordsTmp[k],
+    set(k, v) { if (!mine) { wordsTmp[k] = v; return; } const before = myTotal(); Prog.set(id, k, v); giftToast(before); },
+    party: () => { if (mine) rankParty(); }
+  });
+}
+
 /* ---------------- Нэвтрэх ---------------- */
 // Нэг удаа нэр, нууц үгээ бичиж орно, дараа нь «Гарах» дартал нэвтэрсэн хэвээр. Нэрсийн жагсаалт серверээс ирэхгүй.
 async function signIn(name, pass) {
@@ -955,6 +977,7 @@ function viewHome() {
     ${Install.btn()}
     ${DayTest.btn()}
     ${eqBtn()}
+    ${wordsBtn()}
     ${chessBtn()}
     ${talkBtn()}
     ${FunDay.btn()}
