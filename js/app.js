@@ -670,7 +670,7 @@ async function viewLittle(parts) {
       const after = myTotal(), r = (kid.rewards || []).filter(x => before < x.stars && after >= x.stars);
       if (r.length) toast('🎁 ' + r.map(x => x.text).join(', '), 5000);
     },
-    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, talk: () => Data.meta(TALK) ? `<a class="lt-chess lt-talk" href="#/talk" aria-label="Англиар ярья"><span aria-hidden="true">💬</span><b>Англи</b><small>${talkN()}/100</small></a>` : '', fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
+    total: () => fmtT(myTotal()), rank: () => rankCard(myTotal()), chess: () => { const b = Data.meta('chess'); return b ? `<a class="lt-chess" href="#/chess" aria-label="Шатар"><img src="img/chess/wN.svg?2" width="46" height="46" alt=""><b>Шатар</b><small>${fmtT(Prog.bookStars('chess'))}/${b.maxStars} ⭐</small></a>` : ''; }, talk: () => talkOpen() ? `<a class="lt-chess lt-talk" href="#/talk" aria-label="Англиар ярья"><span aria-hidden="true">💬</span><b>Англи</b><small>${talkN()}/100</small></a>` : '', fun: FunDay.btn, party: rankParty, race: el => loadBoard(el, Session.get()?.token, kid.id), logout, install: Install.can()
   });
   if (!parts.length && Prog.synced) rankParty();
 }
@@ -697,8 +697,10 @@ async function viewChess(parts) {
 /* ---------------- Англиар ярья: js/talk.js, css/talk.css. Анх нээхэд л ачаална ---------------- */
 const TALK = 'talk100';
 const talkN = () => Object.entries(Prog.data[TALK] || {}).filter(([k, p]) => p.ok && !k.endsWith('-b')).length;
-const talkBtn = () => Data.meta(TALK) ? homeBar('grn', '#/talk', '💬', `<b>Англиар ярья</b><small>${talkN()} / 100 асуулт</small>`, 'Ярих ▶') : '';
+const talkOpen = () => mayBook(Prog.kid, Data.meta(TALK));
+const talkBtn = () => talkOpen() ? homeBar('grn', '#/talk', '💬', `<b>Англиар ярья</b><small>${talkN()} / 100 асуулт</small>`, 'Ярих ▶') : '';
 async function viewTalk(parts) {
+  if (!talkOpen()) { location.replace('#/'); return; }
   const kid = Prog.kid, hash = location.hash;
   if (!window.TalkUI) app.innerHTML = '<p class="loading">Ачаалж байна…</p>';
   await Promise.all([need('link', { rel: 'stylesheet', href: 'css/talk.css' }), need('script', { src: 'js/talk.js' })]);
@@ -909,7 +911,8 @@ function pinChange() {
 /* ---------------- Хүүхдийн нүүр ---------------- */
 // "with": өөр дэвтэртэй хамт нээгддэг хэсэг, тусад нь оноохгүй
 const hasBook = (k, b) => [b.id, b.with].some(x => x && (k.books || []).includes(x));
-function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => b.all || hasBook(k, b)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
+const mayBook = (k, b) => !!b && (!b.only || b.only.includes(String(k?.name || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))); // catalog-ийн only: эхлээд зөвхөн эдгээр нэртэй бүртгэлд нээнэ
+function kidBooks() { const k = Prog.kid; return Data.catalog.filter(b => (b.all || hasBook(k, b)) && mayBook(k, b)).sort((a, b) => (a.order || 100) - (b.order || 100)); }
 async function logout() { Spent.save(); await Prog.flush(); API.logout(Session.get()?.token); Session.clear(); Prog.kid = null; location.hash = '#/'; route(); }
 // Сүүлд бодсон дэвтэр, өдөр рүү шууд буцах товч
 function contBtn(books) {
@@ -1759,7 +1762,7 @@ const Bank = {
     if (b && di != null && di !== '') return this.dayView(m, b, +di, parts[2]);
     if (b) return this.bookView(m, b);
     m.innerHTML = `<section class="panel"><h2>📚 Бодлогын сан</h2><p>Энд та өөрийн дэвтэр үүсгээд сэдэв, онол, бодлогоо нэмнэ. Доорх аль ч дэвтрийг нээж бодлогыг нь засаж болно. Хадгалмагц хүүхдийн вэб дээр шууд гарна, цуглуулсан од нь хэвээрээ. Дэвтрийг аль хүүхдэд харуулахыг «Бүртгэл» хэсгээс сонгоно.</p>
-      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.all ? '<span class="hint">Бүх хүүхдэд</span>' : x.play ? `<a class="btn sm" href="#/${esc(x.play)}">Тоглож үзэх</a>` : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
+      ${Data.catalog.map(x => `<div class="krow"><span style="font-size:28px">${esc(x.icon || '📘')}</span><div class="nm">${esc(x.title)}${x.edited ? ' <span class="badge">зассан</span>' : ''}<small>${esc(x.group || '')} · ${x.days} ${esc(x.unit || 'сэдэв')} · ${x.count} бодлого · ${x.maxStars} ★</small></div>${x.only ? `<span class="hint">Зөвхөн ${x.only.length} хүнд</span>` : x.all ? '<span class="hint">Бүх хүүхдэд</span>' : x.play ? `<a class="btn sm" href="#/${esc(x.play)}">Тоглож үзэх</a>` : `<a class="btn sm" href="#/parent/bank/${esc(x.id)}">Нээх, засах</a>`}</div>`).join('')}
       <p style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="#/parent/bank/new">+ Шинэ дэвтэр</a><label class="btn" for="impf">📥 Файлаас оруулах</label><input type="file" id="impf" accept=".json,application/json" class="vh"></p><p class="hint" id="impm" role="status" aria-live="polite"></p></section>`;
     $('#impf').onchange = async e => {
       const f = e.target.files[0], say = t => { const el = $('#impm'); if (el) el.textContent = t; }; if (!f) return;
