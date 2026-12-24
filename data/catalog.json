@@ -115,6 +115,21 @@
   "after": null
  },
  {
+  "id": "c_s111",
+  "file": "data/s111.json",
+  "color": "#b91c1c",
+  "unit": "сэдэв",
+  "days": 27,
+  "count": 546,
+  "maxStars": 866,
+  "icon": "🎓",
+  "title": "11-р сургуулийн бэлтгэл: 1-р шат",
+  "sub": "26 сэдэв, тус бүр 20 бодлого, мөн түвшин тогтоох сорил",
+  "group": "Дунд анги (5–6-р анги)",
+  "order": 5,
+  "after": null
+ },
+ {
   "id": "phys7",
   "file": "data/phys7.json",
   "help": 1,
