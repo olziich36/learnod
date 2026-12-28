@@ -180,22 +180,24 @@ const Data = {
     this.custom = custom || []; this.settings = settings || {};
     this.builtin = cat;
     // Хуучин сервер дэвтрийг бүтнээр нь, шинэ сервер зөвхөн товч мэдээллийг (days = тоо) буцаана.
-    for (const b of this.custom) if (Array.isArray(b.days)) this.books[b.id] = b;
+    for (const b of this.custom) if (Array.isArray(b.days) && !this.stale(b)) this.books[b.id] = b;
     this.rebuild();
   },
   // Эцэг эх зассан дэвтэр (ижил id-тай) анхныхаа оронд орно.
+  // Сайтын дэвтэр шинэчлэгдэж rev нь өссөн бол санд хадгалсан хуучин хуулбарын зөвхөн зассан хэсгийг шинэ дээр нь тавина.
+  stale(c) { const m = this.builtin.find(x => x.id === c.id); return !!m && (m.rev || 0) > (c.rev || 0); },
   rebuild() {
-    this.catalog = this.builtin.map(m => { const c = this.custom.find(x => x.id === m.id); if (!c) return m; const z = summarize(c); return { ...m, title: z.title, count: z.count, maxStars: z.maxStars, days: z.days, custom: true, edited: true }; })
+    this.catalog = this.builtin.map(m => { const c = this.custom.find(x => x.id === m.id); if (!c) return m; if (this.stale(c)) return { ...m, title: c.title, custom: true, edited: true, stale: true }; const z = summarize(c); return { ...m, title: z.title, count: z.count, maxStars: z.maxStars, days: z.days, custom: true, edited: true }; })
       .concat(this.custom.filter(c => !this.builtin.some(m => m.id === c.id)).map(b => ({ ...summarize(b), custom: true })));
   },
   token() { return (location.hash.startsWith('#/parent') && Admin.token) || Session.get()?.token || Admin.token; },
   meta(id) { return this.catalog.find(b => b.id === id); },
+  file: m => fetch(m.file).then(r => { if (!r.ok) throw new Error('Дэвтэр ачаалж чадсангүй'); return r.json(); }),
   async book(id) {
     if (this.books[id]) return this.books[id];
     const m = this.meta(id); if (!m) throw new Error('Дэвтэр олдсонгүй');
-    if (m.custom) { const c = await API.bookGet(this.token(), id); if (!c) throw new Error('Дэвтэр олдсонгүй'); return (this.books[id] = c); }
-    const b = await fetch(m.file).then(r => { if (!r.ok) throw new Error('Дэвтэр ачаалж чадсангүй'); return r.json(); });
-    return (this.books[id] = b);
+    if (m.custom) { const c = await API.bookGet(this.token(), id); if (!c) throw new Error('Дэвтэр олдсонгүй'); return (this.books[id] = m.stale ? { ...Bank.merge(c, await this.file(m)), sub: m.sub } : c); }
+    return (this.books[id] = await this.file(m));
   },
   unlockPct() { const v = this.settings.unlockPct; return v == null ? 70 : +v; },
   // Нэг хүүхэд өдөрт хэдэн шинэ бодлого эхэлж болох вэ. 0 = хязгааргүй. Эхний өдөр (2026-12-22) FREE.
