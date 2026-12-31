@@ -411,3 +411,4 @@ a.hfix:hover{transform:translateY(-2px)}a.hfix:focus-visible{outline:3px solid #
 .ansf input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .ansf input:disabled{background:var(--teal);border-color:var(--teal);color:#fff;opacity:1;-webkit-text-fill-color:#fff}
 .ansf .btn{min-height:56px}
+.cnt{display:inline-block;font-size:11px;font-weight:700;color:var(--mute);white-space:nowrap}.cnt i{font-style:normal;color:var(--coral)}.cnt b{color:var(--teal)}
